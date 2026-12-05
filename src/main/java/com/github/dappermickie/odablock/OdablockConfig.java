@@ -311,6 +311,18 @@ public interface OdablockConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(
+		keyName = "nightmareParasite",
+		name = "Nightmare Parasite",
+		description = "Play a sound when the Nightmare throws a parasite at you.",
+		section = PVP_SECTION,
+		position = 38
+	)
+	default boolean nightmareParasite()
+	{
+		return true;
+	}
+
 	// =========================================================================
 	// Achievements & Milestones
 	// =========================================================================

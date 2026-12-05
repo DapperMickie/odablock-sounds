@@ -48,6 +48,7 @@ public enum Sound
 	FREEZE("freeze", "Freeze.wav"),
 	CRYPT("crypt", "Crypt.wav"),
 	FAHHHHH("fahhhhh", "Fahhhhh.wav"),
+	NIGHTMARE_PARASITE("nightmareparasite", "Pinky.wav"),
 
 	// Achievements & Milestones
 	LEVEL_UP("levelup", "LevelUpCompleted_r1.wav"),
