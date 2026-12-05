@@ -30,6 +30,7 @@ import com.github.dappermickie.odablock.sounds.ItemDrop;
 import com.github.dappermickie.odablock.sounds.KillingPlayer;
 import com.github.dappermickie.odablock.sounds.KillingRat;
 import com.github.dappermickie.odablock.sounds.LevelUp;
+import com.github.dappermickie.odablock.sounds.NightmareParasite;
 import com.github.dappermickie.odablock.sounds.OdablockWarriors;
 import com.github.dappermickie.odablock.sounds.Pet;
 import com.github.dappermickie.odablock.sounds.PetDog;
@@ -212,6 +213,9 @@ public class OdablockPlugin extends Plugin
 
 	@Inject
 	private SnowBalled snowBalled;
+
+	@Inject
+	private NightmareParasite nightmareParasite;
 
 	@Inject
 	private HairDresser hairDresser;
@@ -634,6 +638,7 @@ public class OdablockPlugin extends Plugin
 	public void onProjectileMoved(ProjectileMoved projectileMoved)
 	{
 		snowBalled.onProjectileMoved(projectileMoved);
+		nightmareParasite.onProjectileMoved(projectileMoved);
 	}
 
 	@Provides
