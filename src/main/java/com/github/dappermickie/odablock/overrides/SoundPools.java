@@ -175,6 +175,7 @@ public final class SoundPools
 		names.put("welcomescreen", "Welcome Screen");
 		names.put("crypt", "Crypt (Dharok Barrows)");
 		names.put("freeze", "Freeze");
+		names.put("nightmareparasite", "Nightmare Parasite");
 		names.put("warriors", "Odablock Warriors");
 		names.put("terry", "Terry - Odablock X @ACRAZEOFFICIAL");
 		names.put("clientdisconnects", "Client Disconnects");
