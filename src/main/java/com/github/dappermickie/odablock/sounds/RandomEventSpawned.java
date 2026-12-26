@@ -16,7 +16,6 @@ import net.runelite.api.Player;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.NpcSpawned;
 import net.runelite.api.gameval.NpcID;
-import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
 @Slf4j
@@ -70,7 +69,6 @@ public class RandomEventSpawned
 	);
 	private final List<PendingRandomEventCheck> pendingChecks = new ArrayList<>();
 
-	@Subscribe
 	public void onNpcSpawned(NpcSpawned npcSpawned)
 	{
 		if (npcSpawned.getNpc() == null)

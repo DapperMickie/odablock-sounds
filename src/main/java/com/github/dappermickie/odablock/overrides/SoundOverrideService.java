@@ -20,11 +20,13 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.config.ConfigProfile;
 import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.ProfileChanged;
@@ -55,6 +57,11 @@ public class SoundOverrideService
 		this.root = root;
 	}
 
+	public boolean hasIndex()
+	{
+		return library != SoundLibrary.EMPTY;
+	}
+
 	/** Called on a worker. Playback can keep using the previous complete index during a scan. */
 	public void refreshFiles()
 	{
@@ -72,7 +79,7 @@ public class SoundOverrideService
 	public Optional<File> choose(Sound action)
 	{
 		// A cue can arrive before the first startup download finishes (including offline).
-		if (library == SoundLibrary.EMPTY)
+		if (!hasIndex())
 		{
 			refreshFiles();
 		}
@@ -150,7 +157,14 @@ public class SoundOverrideService
 		return gson.toJson(getOverrides());
 	}
 
-	public synchronized ImportResult importOverrides(String json, boolean replaceAll)
+	/** Bind the import to the profile active at the click, before the asynchronous file scan. */
+	public Supplier<ImportResult> prepareImport(String json, boolean replaceAll)
+	{
+		ConfigProfile target = configManager.getProfile();
+		return () -> importOverrides(target, json, replaceAll);
+	}
+
+	private synchronized ImportResult importOverrides(ConfigProfile target, String json, boolean replaceAll)
 	{
 		Map<String, List<String>> incoming = gson.fromJson(json, POOLS_TYPE);
 		if (incoming == null)
@@ -186,6 +200,10 @@ public class SoundOverrideService
 				pools.put(directory, keys);
 			}
 			imported++;
+		}
+		if (configManager.getProfile() != target)
+		{
+			throw new IllegalStateException("Profile changed. Check the active profile and try again.");
 		}
 		save(pools);
 		return new ImportResult(imported, skipped, skippedEntries);

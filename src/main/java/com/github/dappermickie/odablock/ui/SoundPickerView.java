@@ -10,7 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Executor;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -27,7 +27,7 @@ class SoundPickerView extends JPanel
 {
 	private final SoundOverrideService soundOverrideService;
 	private final SoundEngine soundEngine;
-	private final ScheduledExecutorService executor;
+	private final Executor executor;
 	private final Runnable onClose;
 
 	private final JLabel titleLabel;
@@ -41,7 +41,7 @@ class SoundPickerView extends JPanel
 	SoundPickerView(
 		SoundOverrideService soundOverrideService,
 		SoundEngine soundEngine,
-		ScheduledExecutorService executor,
+		Executor executor,
 		Runnable onClose)
 	{
 		this.soundOverrideService = soundOverrideService;

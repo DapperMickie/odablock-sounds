@@ -3,7 +3,8 @@ package com.github.dappermickie.odablock.ui;
 import com.github.dappermickie.odablock.SoundEngine;
 import com.github.dappermickie.odablock.overrides.SoundOverrideService;
 import java.awt.CardLayout;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
 import net.runelite.client.ui.ColorScheme;
@@ -15,8 +16,10 @@ public class SoundOverridesPanel extends PluginPanel
 	static final String CARD_ACTION_PICKER = "ACTION_PICKER";
 	static final String CARD_SOUND_PICKER = "SOUND_PICKER";
 
+	// RuneLite's single scheduled worker may still be downloading assets.
+	static final Executor FILE_WORKER = ForkJoinPool.commonPool();
+
 	private final SoundOverrideService soundOverrideService;
-	private final ScheduledExecutorService executor;
 
 	private final CardLayout cardLayout;
 	private final OverridesListView listView;
@@ -26,12 +29,10 @@ public class SoundOverridesPanel extends PluginPanel
 	@Inject
 	public SoundOverridesPanel(
 		SoundOverrideService soundOverrideService,
-		SoundEngine soundEngine,
-		ScheduledExecutorService executor)
+		SoundEngine soundEngine)
 	{
 		super(false);
 		this.soundOverrideService = soundOverrideService;
-		this.executor = executor;
 
 		setBackground(ColorScheme.DARK_GRAY_COLOR);
 		this.cardLayout = new CardLayout();
@@ -39,7 +40,6 @@ public class SoundOverridesPanel extends PluginPanel
 
 		this.listView = new OverridesListView(
 			soundOverrideService,
-			executor,
 			this::showActionPicker,
 			this::showSoundPicker
 		);
@@ -51,7 +51,7 @@ public class SoundOverridesPanel extends PluginPanel
 		this.soundPickerView = new SoundPickerView(
 			soundOverrideService,
 			soundEngine,
-			executor,
+			FILE_WORKER,
 			this::showList
 		);
 
@@ -65,7 +65,11 @@ public class SoundOverridesPanel extends PluginPanel
 	@Override
 	public void onActivate()
 	{
-		executor.execute(() -> {
+		if (soundOverrideService.hasIndex())
+		{
+			listView.refresh();
+		}
+		FILE_WORKER.execute(() -> {
 			soundOverrideService.refreshFiles();
 			SwingUtilities.invokeLater(listView::refresh);
 		});

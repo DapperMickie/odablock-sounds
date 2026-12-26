@@ -10,6 +10,9 @@ import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
+import net.runelite.api.events.GameObjectSpawned;
+import net.runelite.api.events.NpcSpawned;
+import net.runelite.api.events.WallObjectSpawned;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.EventBus;
@@ -34,8 +37,8 @@ public class OdablockPlugin extends Plugin
 	static final List<Class<?>> LISTENERS = List.of(
 		GameSession.class, SoundEffects.class, ChatSounds.class, InteractionSounds.class,
 		AchievementDiaries.class, PetAndCollectionLog.class, LevelUp.class, ItemDrop.class,
-		KillingPlayer.class, KillingRat.class, NightmareParasite.class, RandomEventSpawned.class, SnowBalled.class,
-		CoxSounds.class, TfaChestLight.class, ToaChestLight.class, TobChestLight.class,
+		KillingPlayer.class, KillingRat.class, NightmareParasite.class, SnowBalled.class,
+		CoxSounds.class, TfaChestLight.class, TobChestLight.class,
 		EmoteHandler.class, ChatRightClickManager.class, DebugScripts.class, SoundOverrideService.class
 	);
 
@@ -45,6 +48,11 @@ public class OdablockPlugin extends Plugin
 	@Inject private OkHttpClient okHttpClient;
 	@Inject private OdablockConfig config;
 	@Inject private GameSession session;
+	@Inject private RandomEventSpawned randomEvents;
+	@Inject private TfaChestLight tfa;
+	@Inject private ToaChestLight toa;
+	@Inject private TobChestLight tob;
+	@Inject private CoxSounds cox;
 	@Inject private SnowBalled snowBalled;
 	@Inject private SoundEngine soundEngine;
 	@Inject private SoundOverrideService overrides;
@@ -103,6 +111,29 @@ public class OdablockPlugin extends Plugin
 		clientThread.invoke(session::shutDown);
 		overlayManager.remove(overlay);
 		SwingUtilities.invokeLater(navigation::remove);
+	}
+
+	// RuneLite replays the loaded scene to the plugin alone when enabled in-game.
+	// Use this same path for live spawns so each handler sees each event once.
+	@Subscribe
+	public void onGameObjectSpawned(GameObjectSpawned event)
+	{
+		toa.onGameObjectSpawned(event);
+		tob.onGameObjectSpawned(event);
+		cox.onGameObjectSpawned(event);
+	}
+
+	@Subscribe
+	public void onWallObjectSpawned(WallObjectSpawned event)
+	{
+		toa.onWallObjectSpawned(event);
+	}
+
+	@Subscribe
+	public void onNpcSpawned(NpcSpawned event)
+	{
+		randomEvents.onNpcSpawned(event);
+		tfa.onNpcSpawned(event);
 	}
 
 	@Subscribe(priority = -1)

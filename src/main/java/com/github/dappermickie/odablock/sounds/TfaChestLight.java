@@ -66,7 +66,6 @@ public class TfaChestLight
 		}
 	}
 
-	@Subscribe
 	public void onNpcSpawned(NpcSpawned event)
 	{
 		NPC npc = event.getNpc();

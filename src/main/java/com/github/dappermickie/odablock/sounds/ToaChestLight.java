@@ -15,7 +15,6 @@ import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.WallObjectSpawned;
 import net.runelite.api.gameval.VarbitID;
-import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
 public class ToaChestLight
@@ -37,7 +36,6 @@ public class ToaChestLight
 
 	// The sarcophagus spawns as the player starts looting the chest.
 	// Thank you https://github.com/LlemonDuck/tombs-of-amascut
-	@Subscribe
 	public void onGameObjectSpawned(GameObjectSpawned event)
 	{
 		if (event.getGameObject().getId() == 44934 && config.toaPurpleChestOpens())
@@ -46,7 +44,6 @@ public class ToaChestLight
 		}
 	}
 
-	@Subscribe
 	public void onWallObjectSpawned(final WallObjectSpawned event)
 	{
 		final WallObject wallObject = event.getWallObject();

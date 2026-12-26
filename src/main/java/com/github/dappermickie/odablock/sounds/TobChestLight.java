@@ -8,6 +8,7 @@ import java.util.Map;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.Client;
+import net.runelite.api.GameState;
 import net.runelite.api.ObjectComposition;
 import net.runelite.api.Varbits;
 import net.runelite.api.events.GameObjectDespawned;
@@ -38,9 +39,10 @@ public final class TobChestLight
 	private int playerCount;
 	private boolean countPlayers;
 
-	public void startUp()
+	public void startUp(GameState state)
 	{
-		raidState = client.getVarbitValue(Varbits.THEATRE_OF_BLOOD);
+		// During client startup the varbit definitions are not available yet.
+		raidState = state == GameState.LOGGED_IN ? client.getVarbitValue(Varbits.THEATRE_OF_BLOOD) : 0;
 		countPlayers = false;
 		playerCount = 0;
 		purpleByChest.clear();
@@ -84,7 +86,6 @@ public final class TobChestLight
 		checkReward();
 	}
 
-	@Subscribe
 	public void onGameObjectSpawned(GameObjectSpawned event)
 	{
 		int id = event.getGameObject().getId();

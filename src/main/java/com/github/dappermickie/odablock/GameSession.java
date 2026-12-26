@@ -40,7 +40,7 @@ public final class GameSession
 	{
 		GameState state = client.getGameState();
 		disconnect.reset(state);
-		tob.startUp();
+		tob.startUp(state);
 		if (state == GameState.LOGGED_IN)
 		{
 			diaries.setOldAchievementDiaries();

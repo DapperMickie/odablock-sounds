@@ -9,7 +9,6 @@ import java.awt.FlowLayout;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.datatransfer.StringSelection;
-import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -27,7 +26,6 @@ import net.runelite.client.util.SwingUtil;
 class OverridesListView extends JPanel
 {
 	private final SoundOverrideService soundOverrideService;
-	private final Executor executor;
 	private final Runnable onAddOverrideRequested;
 	private final Consumer<String> onEditOverrideRequested;
 
@@ -39,12 +37,10 @@ class OverridesListView extends JPanel
 
 	OverridesListView(
 		SoundOverrideService soundOverrideService,
-		Executor executor,
 		Runnable onAddOverrideRequested,
 		Consumer<String> onEditOverrideRequested)
 	{
 		this.soundOverrideService = soundOverrideService;
-		this.executor = executor;
 		this.onAddOverrideRequested = onAddOverrideRequested;
 		this.onEditOverrideRequested = onEditOverrideRequested;
 
@@ -192,7 +188,6 @@ class OverridesListView extends JPanel
 		ImportOverridesDialog dialog = new ImportOverridesDialog(
 			owner,
 			soundOverrideService,
-			executor,
 			summary -> {
 				refresh();
 				showToast(summary);

@@ -3,6 +3,7 @@ package com.github.dappermickie.odablock.ui;
 import com.github.dappermickie.odablock.SoundEngine;
 import com.github.dappermickie.odablock.overrides.SoundOverrideOption;
 import com.github.dappermickie.odablock.overrides.SoundOverrideService;
+import com.google.inject.Guice;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.event.MouseEvent;
@@ -11,7 +12,9 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import javax.swing.JButton;
 import javax.swing.SwingUtilities;
 import net.runelite.client.ui.components.IconTextField;
@@ -33,16 +36,30 @@ public class SoundPickerViewTest
 	@Before
 	public void setUp() throws Exception
 	{
-		ScheduledExecutorService executor = mock(ScheduledExecutorService.class);
-		doAnswer(call -> {
-			jobs.add(call.getArgument(0));
-			return null;
-		}).when(executor).execute(any());
 		when(overrides.getAllSoundOptions("death")).thenAnswer(call -> {
 			assertFalse(SwingUtilities.isEventDispatchThread());
 			return List.of(clip);
 		});
-		SwingUtilities.invokeAndWait(() -> picker = new SoundPickerView(overrides, engine, executor, null));
+		SwingUtilities.invokeAndWait(() -> picker = new SoundPickerView(overrides, engine, jobs::add, null));
+	}
+
+	@Test
+	public void localFilesLoadWhileRuneLitesDownloadQueueIsBlocked() throws Exception
+	{
+		CountDownLatch scanned = new CountDownLatch(1);
+		doAnswer(call -> {
+			assertFalse(SwingUtilities.isEventDispatchThread());
+			scanned.countDown();
+			return null;
+		}).when(overrides).refreshFiles();
+		// The scheduled executor is busy downloading and never runs queued jobs.
+		var injector = Guice.createInjector(binder -> {
+			binder.bind(SoundOverrideService.class).toProvider(() -> overrides);
+			binder.bind(SoundEngine.class).toProvider(() -> engine);
+			binder.bind(ScheduledExecutorService.class).toInstance(mock(ScheduledExecutorService.class));
+		});
+		SwingUtilities.invokeAndWait(() -> injector.getInstance(SoundOverridesPanel.class).onActivate());
+		assertTrue("Local scan blocked by startup downloads", scanned.await(5, TimeUnit.SECONDS));
 	}
 
 	@Test

@@ -130,6 +130,44 @@ public class PluginEventsTest
 	}
 
 	@Test
+	public void clientCanStartBeforeVarbitsAreAvailable()
+	{
+		plugin.shutDown();
+		when(client.getGameState()).thenReturn(GameState.STARTING);
+		doThrow(new AssertionError("Varbits unavailable before login")).when(client).getVarbitValue(anyInt());
+		plugin.startUp();
+	}
+
+	@Test
+	public void enablingInAnExistingSceneReplaysSpawnsToThePluginAlone()
+	{
+		// RuneLite's GameEventManager registers only the plugin on its temporary event bus.
+		EventBus replay = new EventBus(error -> { throw new AssertionError(error); });
+		replay.register(plugin);
+		when(config.coxPurpleChest()).thenReturn(true);
+		when(client.getVarbitValue(5456)).thenReturn(2);
+		spawn(replay, 28848);
+		verify(engine).play(Sound.GETTING_PURPLE);
+
+		when(config.toaWhiteChest()).thenReturn(true);
+		WallObject wall = mock(WallObject.class);
+		when(wall.getId()).thenReturn(46221);
+		WallObjectSpawned sarcophagus = new WallObjectSpawned();
+		sarcophagus.setWallObject(wall);
+		replay.post(sarcophagus);
+		verify(engine).play(Sound.WHITE_LIGHT_AFTER_RAID);
+
+		when(config.randomEventSpawned()).thenReturn(true);
+		NPC npc = mock(NPC.class);
+		when(npc.getId()).thenReturn(NpcID.MACRO_BEEKEEPER_INVITATION);
+		when(npc.getInteracting()).thenReturn(local);
+		replay.post(new NpcSpawned(npc));
+		when(client.getTickCount()).thenReturn(13);
+		bus.post(new GameTick());
+		verify(engine).play(Sound.GETTING_RAGGED);
+	}
+
+	@Test
 	public void stoppingDetachesListenersAndRestartDoesNotDuplicateThem()
 	{
 		when(config.bankPin()).thenReturn(true);
@@ -518,11 +556,16 @@ public class PluginEventsTest
 
 	private GameObject spawn(int id)
 	{
+		return spawn(bus, id);
+	}
+
+	private GameObject spawn(EventBus target, int id)
+	{
 		GameObject object = mock(GameObject.class);
 		when(object.getId()).thenReturn(id);
 		GameObjectSpawned event = new GameObjectSpawned();
 		event.setGameObject(object);
-		bus.post(event);
+		target.post(event);
 		return object;
 	}
 

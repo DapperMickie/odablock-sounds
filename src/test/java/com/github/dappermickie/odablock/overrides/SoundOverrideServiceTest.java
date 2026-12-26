@@ -11,6 +11,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.config.ConfigProfile;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.ProfileChanged;
@@ -141,24 +142,41 @@ public class SoundOverrideServiceTest
 	}
 
 	@Test
+	public void switchingProfilesDuringAFileScanCancelsReplaceAll()
+	{
+		ConfigProfile original = mock(ConfigProfile.class);
+		ConfigProfile other = mock(ConfigProfile.class);
+		when(config.getProfile()).thenReturn(original);
+		var apply = service.prepareImport("{}", true);
+		when(config.getProfile()).thenReturn(other);
+		json = "{\"quest\":[\"death/death.wav\"]}";
+		bus.post(new ProfileChanged());
+		service.refreshFiles();
+
+		assertThrows(IllegalStateException.class, apply::get);
+		assertEquals(Set.of("quest"), service.getOverrides().keySet());
+		verify(config, never()).setConfiguration(anyString(), anyString(), anyString());
+	}
+
+	@Test
 	public void importMergesOrReplacesAndOnlyResolvesKnownIndexedFiles()
 	{
 		json = "{\"quest\":[\"death/death.wav\"]}";
-		SoundOverrideService.ImportResult result = service.importOverrides(
+		SoundOverrideService.ImportResult result = service.prepareImport(
 			"{\"levelUp\":[\"custom/custom.WAV\",\"custom/custom.WAV\",\"custom/other.wav\",\"../bad.wav\","
-			+ "\"custom/folder/test.wav\",\"death/bad\\\\name.wav\",null,\"\",\"custom/other.mp3\"],\"bogus\":[\"x.wav\"]}", false);
+			+ "\"custom/folder/test.wav\",\"death/bad\\\\name.wav\",null,\"\",\"custom/other.mp3\"],\"bogus\":[\"x.wav\"]}", false).get();
 		assertEquals(1, result.getImportedActions());
 		assertEquals(1, result.getSkippedActions());
 		assertEquals(Set.of("custom/custom.WAV"), service.getOverrides().get("levelup"));
 		assertEquals(defaultDeath, service.choose(Sound.QUEST).get());
 		String exported = service.exportOverridesAsJson();
-		assertThrows(JsonSyntaxException.class, () -> service.importOverrides("{", true));
+		assertThrows(JsonSyntaxException.class, () -> service.prepareImport("{", true).get());
 		assertEquals(exported, service.exportOverridesAsJson());
-		service.importOverrides("{\"death\":[\"custom/custom.WAV\"]}", true);
+		service.prepareImport("{\"death\":[\"custom/custom.WAV\"]}", true).get();
 		assertEquals(Set.of("death"), service.getOverrides().keySet());
 		service.clearOverrideFileNames("death");
 		assertTrue(service.getOverrides().isEmpty());
-		service.importOverrides(exported, true);
+		service.prepareImport(exported, true).get();
 		assertEquals(exported, service.exportOverridesAsJson());
 	}
 

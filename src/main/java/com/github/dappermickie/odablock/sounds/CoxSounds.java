@@ -23,7 +23,6 @@ public final class CoxSounds
 	private boolean waitingForLight;
 	private boolean handled;
 
-	@Subscribe
 	public void onGameObjectSpawned(GameObjectSpawned event)
 	{
 		if (event.getGameObject().getId() == ObjectID.RAIDS_REWARD_LOOTBEAM && !handled

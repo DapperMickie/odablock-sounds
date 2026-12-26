@@ -10,7 +10,6 @@ import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.datatransfer.DataFlavor;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -34,7 +33,6 @@ class ImportOverridesDialog extends JDialog
 	private static final Color SUCCESS_COLOR = new Color(95, 175, 95);
 
 	private final SoundOverrideService soundOverrideService;
-	private final Executor executor;
 	private final Consumer<String> onImportSucceeded;
 
 	private final JTextArea textArea;
@@ -45,12 +43,10 @@ class ImportOverridesDialog extends JDialog
 	ImportOverridesDialog(
 		Window owner,
 		SoundOverrideService soundOverrideService,
-		Executor executor,
 		Consumer<String> onImportSucceeded)
 	{
 		super(owner, "Import Odablock Overrides", ModalityType.APPLICATION_MODAL);
 		this.soundOverrideService = soundOverrideService;
-		this.executor = executor;
 		this.onImportSucceeded = onImportSucceeded;
 
 		setLayout(new BorderLayout(0, 8));
@@ -170,9 +166,9 @@ class ImportOverridesDialog extends JDialog
 			return;
 		}
 
-		boolean replaceAll = replaceAllToggle.isSelected();
+		var apply = soundOverrideService.prepareImport(json, replaceAllToggle.isSelected());
 		importButton.setEnabled(false);
-		CompletableFuture.runAsync(soundOverrideService::refreshFiles, executor)
+		CompletableFuture.runAsync(soundOverrideService::refreshFiles, SoundOverridesPanel.FILE_WORKER)
 			.whenCompleteAsync((ignored, failure) -> {
 				if (!isShowing())
 				{
@@ -187,7 +183,7 @@ class ImportOverridesDialog extends JDialog
 				}
 				try
 				{
-					SoundOverrideService.ImportResult result = soundOverrideService.importOverrides(json, replaceAll);
+					SoundOverrideService.ImportResult result = apply.get();
 					onImportSucceeded.accept(buildSuccessSummary(result));
 					dispose();
 				}
