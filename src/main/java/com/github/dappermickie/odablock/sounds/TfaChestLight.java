@@ -3,7 +3,6 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.Client;
@@ -12,16 +11,17 @@ import net.runelite.api.NPC;
 import net.runelite.api.NPCComposition;
 import net.runelite.api.Player;
 import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.events.AnimationChanged;
 import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
-import net.runelite.api.events.VarbitChanged;
 import net.runelite.api.events.NpcSpawned;
-import net.runelite.api.events.AnimationChanged;
+import net.runelite.api.events.VarbitChanged;
 import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.gameval.NpcID;
 import net.runelite.api.gameval.SpotanimID;
 import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
 public class TfaChestLight
@@ -33,7 +33,6 @@ public class TfaChestLight
 	private final Client client;
 	private final OdablockConfig config;
 	private final SoundEngine soundEngine;
-	private final ScheduledExecutorService executor;
 	private final ClientThread clientThread;
 
 	private boolean chestsHandled;
@@ -43,12 +42,11 @@ public class TfaChestLight
 
 	@Inject
 	public TfaChestLight(Client client, OdablockConfig config, SoundEngine soundEngine,
-		ScheduledExecutorService executor, ClientThread clientThread)
+		ClientThread clientThread)
 	{
 		this.client = client;
 		this.config = config;
 		this.soundEngine = soundEngine;
-		this.executor = executor;
 		this.clientThread = clientThread;
 	}
 
@@ -57,6 +55,7 @@ public class TfaChestLight
 		updateChestState(true);
 	}
 
+	@Subscribe
 	public void onVarbitChanged(VarbitChanged event)
 	{
 		int id = event.getVarbitId();
@@ -67,23 +66,31 @@ public class TfaChestLight
 		}
 	}
 
+	@Subscribe
 	public void onNpcSpawned(NpcSpawned event)
 	{
 		NPC npc = event.getNpc();
-		if (npc != null && (isUniqueChest(npc) || isStandardChest(npc)))
+		if (npc == null || (chestsHandled && uniqueChestOpeningHandled))
+		{
+			return;
+		}
+		int id = chestId(npc);
+		if (isUniqueChest(id) || isStandardChest(id))
 		{
 			updateChestState(false);
 		}
 	}
 
+	@Subscribe
 	public void onAnimationChanged(AnimationChanged event)
 	{
-		if (!(event.getActor() instanceof NPC) || !isInLootRoom())
+		if (uniqueChestOpeningHandled || !(event.getActor() instanceof NPC)
+			|| !isOpeningAnimation(event.getActor().getAnimation()) || !isInLootRoom())
 		{
 			return;
 		}
 		NPC npc = (NPC) event.getActor();
-		if (isUniqueChest(npc) && isOpeningAnimation(npc.getAnimation()))
+		if (isUniqueChest(chestId(npc)))
 		{
 			playOpeningSound();
 		}
@@ -108,6 +115,11 @@ public class TfaChestLight
 			return;
 		}
 
+		if (chestsHandled && uniqueChestOpeningHandled)
+		{
+			return;
+		}
+
 		boolean ownChest = client.getVarbitValue(OWN_CHEST_VARBIT) > 0;
 		boolean uniqueRewardAvailable = false;
 		for (NPC npc : client.getNpcs())
@@ -119,8 +131,7 @@ public class TfaChestLight
 				continue;
 			}
 			int id = composition.getId();
-			if (id >= NpcID.TFA_REWARDS_CHEST_VAULT_CLOSED_NOTMINE
-				&& id <= NpcID.TFA_REWARDS_CHEST_VAULT_OPEN_MINE)
+			if (isStandardChest(id))
 			{
 				ownChest |= npc.hasSpotAnim(SpotanimID.VFX_TFA_SMALL_CHEST_SPARKLES);
 			}
@@ -168,12 +179,12 @@ public class TfaChestLight
 		{
 			if (config.tfaPurpleChest())
 			{
-				soundEngine.playClip(Sound.GETTING_PURPLE_1, executor);
+				soundEngine.play(Sound.GETTING_PURPLE);
 			}
 		}
 		else if (config.tfaWhiteChest())
 		{
-			soundEngine.playClip(Sound.WHITE_LIGHT_AFTER_RAID, executor);
+			soundEngine.play(Sound.WHITE_LIGHT_AFTER_RAID);
 		}
 	}
 
@@ -196,17 +207,19 @@ public class TfaChestLight
 		});
 	}
 
-	private boolean isUniqueChest(NPC npc)
+	private static int chestId(NPC npc)
 	{
 		NPCComposition composition = npc.getTransformedComposition();
-		int id = composition == null ? npc.getId() : composition.getId();
+		return composition == null ? npc.getId() : composition.getId();
+	}
+
+	private static boolean isUniqueChest(int id)
+	{
 		return id == NpcID.TFA_UNIQUE_CHEST_VAULT_CLOSED || id == NpcID.TFA_UNIQUE_CHEST_VAULT_OPEN;
 	}
 
-	private boolean isStandardChest(NPC npc)
+	private static boolean isStandardChest(int id)
 	{
-		NPCComposition composition = npc.getTransformedComposition();
-		int id = composition == null ? npc.getId() : composition.getId();
 		return id >= NpcID.TFA_REWARDS_CHEST_VAULT_CLOSED_NOTMINE
 			&& id <= NpcID.TFA_REWARDS_CHEST_VAULT_OPEN_MINE;
 	}
@@ -224,7 +237,7 @@ public class TfaChestLight
 			uniqueChestOpeningHandled = true;
 			if (config.tfaPurpleChestOpens())
 			{
-				soundEngine.playClip(Sound.TOA_CHEST_OPENS, executor);
+				soundEngine.play(Sound.TOA_CHEST_OPENS);
 			}
 		}
 	}

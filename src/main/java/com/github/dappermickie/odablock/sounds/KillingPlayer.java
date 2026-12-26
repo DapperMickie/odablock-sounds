@@ -1,30 +1,24 @@
 package com.github.dappermickie.odablock.sounds;
 
-
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.PlayerKillLineManager;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import lombok.extern.slf4j.Slf4j;
+import java.util.regex.Pattern;
+import javax.inject.Inject;
+import javax.inject.Singleton;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.VarbitChanged;
-import net.runelite.client.util.Text;
-
-import javax.inject.Inject;
-import javax.inject.Singleton;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.regex.Pattern;
+import net.runelite.client.eventbus.Subscribe;
 
 import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
 
 @Singleton
-@Slf4j
 public class KillingPlayer
 {
-
 	@Inject
 	private Client client;
 
@@ -34,17 +28,13 @@ public class KillingPlayer
 	@Inject
 	private SoundEngine soundEngine;
 
-	@Inject
-	private ScheduledExecutorService executor;
-
 	private final String message = "Good shit ma brotha don't forget your key!";
 
 	private int lmsKills = 0;
 
-	public boolean onChatMessage(ChatMessage chatMessage)
+	public boolean onChatMessage(ChatMessage chatMessage, String standardized)
 	{
 		Player local = client.getLocalPlayer();
-		String standardized = Text.standardize(chatMessage.getMessage());
 		// Player Kill message checks
 		if (config.playerKilling() &&
 			"".equals(chatMessage.getName()))
@@ -89,6 +79,7 @@ public class KillingPlayer
 		return false;
 	}
 
+	@Subscribe
 	public void onVarbitChanged(VarbitChanged event)
 	{
 		final int id = event.getVarbitId();
@@ -112,6 +103,6 @@ public class KillingPlayer
 		{
 			client.addChatMessage(ChatMessageType.PUBLICCHAT, ODABLOCK, message, null);
 		}
-		soundEngine.playClip(Sound.KILLING_SOMEONE_1, executor);
+		soundEngine.play(Sound.KILLING_SOMEONE);
 	}
 }

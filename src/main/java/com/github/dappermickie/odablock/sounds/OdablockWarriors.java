@@ -6,8 +6,8 @@ import com.github.dappermickie.odablock.SoundEngine;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
+import javax.inject.Singleton;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.ScriptID;
@@ -15,12 +15,13 @@ import net.runelite.api.events.GameTick;
 import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.gameval.InterfaceID;
-import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.JavaScriptCallback;
-import net.runelite.api.widgets.WidgetType;
+import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.WidgetSizeMode;
+import net.runelite.api.widgets.WidgetType;
 
 /** Adds plugin music without changing any of the game's track widgets. */
+@Singleton
 public class OdablockWarriors
 {
 	private static final int ROW_HEIGHT = 16;
@@ -28,7 +29,6 @@ public class OdablockWarriors
 
 	@Inject private Client client;
 	@Inject private SoundEngine soundEngine;
-	@Inject private ScheduledExecutorService executor;
 	@Inject private OdablockConfig config;
 
 	private Widget parent;
@@ -180,7 +180,7 @@ public class OdablockWarriors
 				if (event.getOp() == 1)
 				{
 					playing = sound;
-					soundEngine.playManagedClip(sound, executor);
+					soundEngine.playManagedClip(sound);
 				}
 				else if (event.getOp() == 2)
 				{

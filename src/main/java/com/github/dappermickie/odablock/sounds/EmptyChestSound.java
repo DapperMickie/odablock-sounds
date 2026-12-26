@@ -3,10 +3,8 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
@@ -17,7 +15,6 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.util.Text;
 
 @Singleton
-@Slf4j
 public class EmptyChestSound
 {
 	private static final String[] BARROWS_BROTHER_PREFIXES = {
@@ -37,9 +34,6 @@ public class EmptyChestSound
 
 	@Inject
 	private SoundEngine soundEngine;
-
-	@Inject
-	private ScheduledExecutorService executor;
 
 	@Inject
 	private ClientThread clientThread;
@@ -97,7 +91,7 @@ public class EmptyChestSound
 			}
 		}
 
-		soundEngine.playClip(Sound.FAHHHHH, executor);
+		soundEngine.play(Sound.EMPTY_CHEST);
 	}
 
 	private boolean isBarrowsRewardItem(int itemId)

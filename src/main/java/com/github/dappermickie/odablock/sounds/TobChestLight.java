@@ -1,17 +1,12 @@
 package com.github.dappermickie.odablock.sounds;
 
-// Special thanks to https://github.com/Maurits825/tob-light-colors
-
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import java.util.Arrays;
-import java.util.List;
+import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.ObjectComposition;
 import net.runelite.api.Varbits;
@@ -19,169 +14,121 @@ import net.runelite.api.events.GameObjectDespawned;
 import net.runelite.api.events.GameObjectSpawned;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.VarbitChanged;
-import net.runelite.client.callback.ClientThread;
+import net.runelite.client.eventbus.Subscribe;
+
+// Special thanks to https://github.com/Maurits825/tob-light-colors
 
 @Singleton
-@Slf4j
-public class TobChestLight
+public final class TobChestLight
 {
+	private static final int MY_PURPLE = 32993;
+	private static final int OTHER_PURPLE = 32991;
+	private static final int FIRST_CHEST = 33086;
+	private static final int LAST_CHEST = 33090;
+	private static final int FIRST_RAIDER = 330;
+	private static final int MAX_RAIDERS = 5;
+	private static final int IN_PARTY = 1;
 
-	@Inject
-	private Client client;
+	@Inject private Client client;
+	@Inject private OdablockConfig config;
+	@Inject private SoundEngine soundEngine;
 
-	@Inject
-	private OdablockConfig config;
+	private final Map<Integer, Boolean> purpleByChest = new HashMap<>();
+	private int raidState;
+	private int playerCount;
+	private boolean countPlayers;
 
-	@Inject
-	private SoundEngine soundEngine;
-
-	@Inject
-	private ScheduledExecutorService executor;
-
-	@Inject
-	private ClientThread clientThread;
-
-	private static final int YOUR_TOB_CHEST_PURPLE_OBJ = 32993;
-	private static final int YOUR_TOB_CHEST_NORMAL_OBJ = 32992;
-	private static final int OTHER_TOB_CHEST_PURPLE_OBJ = 32991;
-
-	private static final List<Integer> REWARD_CHEST_IDS = Arrays.asList(33086, 33087, 33088, 33089, 33090);
-
-	private boolean isPurple = false;
-	private boolean isMine = false;
-	private boolean inRaid = false;
-	private boolean loadedPlayers = false;
-	private int playerCount = 0;
-	private int loadedObjectCount = 0;
-
-
-	public static final int THEATRE_RAIDERS_VARP = 330;
-	public static final int MAX_RAIDERS = 5;
-
-	public static final int STATE_NO_PARTY = 0;
-	public static final int STATE_IN_PARTY = 1;
-
-	int raidState;
-
-	public void onGameObjectSpawned(GameObjectSpawned event)
+	public void startUp()
 	{
-		if (!config.tobPurpleChest() && !config.tobWhiteChest())
+		raidState = client.getVarbitValue(Varbits.THEATRE_OF_BLOOD);
+		countPlayers = false;
+		playerCount = 0;
+		purpleByChest.clear();
+	}
+
+	// Adapted from Adam-'s tob-drop-chance plugin. Only party members entering the
+	// theatre are raiders. A spectator can see the same room and chests.
+	@Subscribe
+	public void onVarbitChanged(VarbitChanged event)
+	{
+		if (event.getVarbitId() != Varbits.THEATRE_OF_BLOOD || event.getValue() == raidState)
 		{
 			return;
 		}
-
-		int objId = event.getGameObject().getId();
-		if (REWARD_CHEST_IDS.contains(objId))
+		int next = event.getValue();
+		if (next <= IN_PARTY || raidState == IN_PARTY)
 		{
-			ObjectComposition definition = client.getObjectDefinition(objId);
-			ObjectComposition impostor = definition == null ? null : definition.getImpostor();
-			if (impostor == null)
-			{
-				return;
-			}
-			int impostorId = impostor.getId();
-
-			if (impostorId == YOUR_TOB_CHEST_PURPLE_OBJ)
-			{
-				isPurple = true;
-				isMine = true;
-			}
-			else if (impostorId == OTHER_TOB_CHEST_PURPLE_OBJ)
-			{
-				isPurple = true;
-				isMine = false;
-			}
-			else if (impostorId == YOUR_TOB_CHEST_NORMAL_OBJ)
-			{
-				isMine = false;
-			}
-			loadedObjectCount++;
-
-			if (loadedObjectCount == playerCount)
-			{
-				if (isPurple)
-				{
-					if (config.tobPurpleChest())
-					{
-						// TODO: Maybe change sound if it's yours
-						if (isMine)
-						{
-							soundEngine.playClip(Sound.GETTING_PURPLE_1, executor);
-						}
-						else
-						{
-							soundEngine.playClip(Sound.GETTING_PURPLE_1, executor);
-						}
-					}
-				}
-				else if (config.tobWhiteChest())
-				{
-					soundEngine.playClip(Sound.WHITE_LIGHT_AFTER_RAID, executor);
-				}
-			}
+			countPlayers = next > IN_PARTY;
+			playerCount = 0;
+			purpleByChest.clear();
 		}
+		raidState = next;
 	}
 
 	public void onGameTick(GameTick event)
 	{
-		if (inRaid && !loadedPlayers)
+		if (!countPlayers)
 		{
-			Map<Integer, Object> varcmap = client.getVarcMap();
-			for (int i = 0; i < MAX_RAIDERS; i++)
+			return;
+		}
+		Map<Integer, Object> players = client.getVarcMap();
+		for (int i = 0; i < MAX_RAIDERS; i++)
+		{
+			Object name = players.get(FIRST_RAIDER + i);
+			if (name != null && !"".equals(name))
 			{
-				Integer playervarp = THEATRE_RAIDERS_VARP + i;
-				if (varcmap.containsKey(playervarp) && !varcmap.get(playervarp).equals(""))
-				{
-					playerCount++;
-				}
+				playerCount++;
 			}
-
-			loadedPlayers = true;
 		}
+		countPlayers = false;
+		checkReward();
 	}
 
-	// Yoinked from https://github.com/Adam-/runelite-plugins/blob/tob-drop-chance/src/main/java/com/tobdropchance/TobDropChancePlugin.java
-	public void onVarbitChanged(VarbitChanged event)
+	@Subscribe
+	public void onGameObjectSpawned(GameObjectSpawned event)
 	{
-		int nextState = client.getVarbitValue(Varbits.THEATRE_OF_BLOOD);
-		if (raidState != nextState)
+		int id = event.getGameObject().getId();
+		if (id < FIRST_CHEST || id > LAST_CHEST || purpleByChest.containsKey(id)
+			|| (!config.tobPurpleChest() && !config.tobWhiteChest()))
 		{
-			if (nextState == STATE_NO_PARTY || nextState == STATE_IN_PARTY)
-			{ // Player is not in a raid.
-				reset();
-				raidState = nextState;
-			}
-			else
-			{ // Player has entered the theatre.
-				if (raidState == STATE_IN_PARTY)
-				{ // Player was in a party. They are a raider.
-					reset();
-					inRaid = true;
-				}
-
-				raidState = nextState;
-			}
+			return;
+		}
+		ObjectComposition definition = client.getObjectDefinition(id);
+		ObjectComposition chest = definition == null ? null : definition.getImpostor();
+		if (chest != null)
+		{
+			int type = chest.getId();
+			purpleByChest.put(id, type == MY_PURPLE || type == OTHER_PURPLE);
+			checkReward();
 		}
 	}
 
-	private void reset()
+	private void checkReward()
 	{
-		isPurple = false;
-		isMine = false;
-		inRaid = false;
-		loadedPlayers = false;
-		playerCount = 0;
-		loadedObjectCount = 0;
+		if (playerCount == 0 || purpleByChest.size() != playerCount)
+		{
+			return;
+		}
+		if (purpleByChest.containsValue(true))
+		{
+			if (config.tobPurpleChest())
+			{
+				soundEngine.play(Sound.GETTING_PURPLE);
+			}
+		}
+		else if (config.tobWhiteChest())
+		{
+			soundEngine.play(Sound.WHITE_LIGHT_AFTER_RAID);
+		}
 	}
 
+	@Subscribe
 	public void onGameObjectDespawned(GameObjectDespawned event)
 	{
-		int objId = event.getGameObject().getId();
-		if (REWARD_CHEST_IDS.contains(objId))
+		int id = event.getGameObject().getId();
+		if (id >= FIRST_CHEST && id <= LAST_CHEST)
 		{
-			isMine = false;
-			isPurple = false;
-			loadedObjectCount = Math.max(0, loadedObjectCount - 1);
+			purpleByChest.remove(id);
 		}
 	}
 }

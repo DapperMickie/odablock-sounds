@@ -3,117 +3,80 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import java.util.Random;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.events.GameObjectDespawned;
 import net.runelite.api.events.GameObjectSpawned;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.gameval.ObjectID;
+import net.runelite.api.gameval.VarbitID;
+import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
-@Slf4j
-public class CoxSounds
+public final class CoxSounds
 {
+	@Inject private Client client;
+	@Inject private OdablockConfig config;
+	@Inject private SoundEngine soundEngine;
 
-	@Inject
-	private Client client;
+	private boolean waitingForLight;
+	private boolean handled;
 
-	@Inject
-	private OdablockConfig config;
-
-	@Inject
-	private SoundEngine soundEngine;
-
-	@Inject
-	private ScheduledExecutorService executor;
-
-	private Random random = new Random();
-
-	private static final int COX_LIGHT_OBJECT_ID = 28848;
-	private static final int COX_VARBIT_LIGHT_TYPE = 5456;
-
-	private boolean chestsHandled = false;
-	private boolean lightObjectDetected = false;
-
+	@Subscribe
 	public void onGameObjectSpawned(GameObjectSpawned event)
 	{
-		if (!config.coxWhiteChest() && !config.coxPurpleChest())
+		if (event.getGameObject().getId() == ObjectID.RAIDS_REWARD_LOOTBEAM && !handled
+			&& (config.coxWhiteChest() || config.coxPurpleChest()))
 		{
-			return;
-		}
-
-		int objectId = event.getGameObject().getId();
-		if (objectId == COX_LIGHT_OBJECT_ID)
-		{
-			log.debug("CoX light object detected: {}", objectId);
-			lightObjectDetected = true;
-			handleLight();
+			waitingForLight = true;
+			checkLight();
 		}
 	}
 
+	@Subscribe
 	public void onGameObjectDespawned(GameObjectDespawned event)
 	{
-		int objectId = event.getGameObject().getId();
-		if (objectId == COX_LIGHT_OBJECT_ID)
+		if (event.getGameObject().getId() == ObjectID.RAIDS_REWARD_LOOTBEAM)
 		{
-			log.debug("CoX light object despawned: {}", objectId);
-			lightObjectDetected = false;
-			chestsHandled = false;
+			reset();
 		}
+	}
+
+	public void reset()
+	{
+		waitingForLight = false;
+		handled = false;
 	}
 
 	public void onGameTick(GameTick event)
 	{
-		if (!lightObjectDetected || chestsHandled)
+		if (waitingForLight)
 		{
-			return;
-		}
-
-		int lightType = client.getVarbitValue(COX_VARBIT_LIGHT_TYPE);
-		if (lightType > 0)
-		{
-			log.debug("*** COX LIGHT BECAME ACTIVE *** lightType={}", lightType);
-			handleLight();
+			checkLight();
 		}
 	}
 
-	private void handleLight()
+	private void checkLight()
 	{
-		if (chestsHandled)
+		// The light can spawn a tick before its colour is known.
+		int colour = client.getVarbitValue(VarbitID.RAIDS_CLIENT_REWARDINDICATOR);
+		if (colour == 0)
 		{
 			return;
 		}
-
-		int lightType = client.getVarbitValue(COX_VARBIT_LIGHT_TYPE);
-		log.debug("*** COX LIGHT DETECTED *** lightType={}", lightType);
-
-		if (lightType == 0)
-		{
-			log.debug("*** COX LIGHT *** Not active yet (lightType=0), waiting for active status");
-			return;
-		}
-
-		chestsHandled = true;
-
-		boolean isPurple = (lightType == 2);
-		if (isPurple)
+		waitingForLight = false;
+		handled = true;
+		if (colour == 2)
 		{
 			if (config.coxPurpleChest())
 			{
-				log.debug("*** COX UNIQUE DROP *** playing purple sound");
-				soundEngine.playClip(Sound.GETTING_PURPLE_1, executor);
+				soundEngine.play(Sound.GETTING_PURPLE);
 			}
 		}
-		else
+		else if (config.coxWhiteChest())
 		{
-			if (config.coxWhiteChest())
-			{
-				log.debug("*** COX STANDARD DROP *** playing white light sound");
-				soundEngine.playClip(Sound.WHITE_LIGHT_AFTER_RAID, executor);
-			}
+			soundEngine.play(Sound.WHITE_LIGHT_AFTER_RAID);
 		}
 	}
 }

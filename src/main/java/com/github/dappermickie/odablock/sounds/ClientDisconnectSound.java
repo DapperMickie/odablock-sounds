@@ -3,7 +3,6 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.GameState;
@@ -14,16 +13,13 @@ public class ClientDisconnectSound
 {
 	private final OdablockConfig config;
 	private final SoundEngine soundEngine;
-	private final ScheduledExecutorService executor;
 	private boolean disconnectHandled;
 
 	@Inject
-	public ClientDisconnectSound(OdablockConfig config, SoundEngine soundEngine,
-		ScheduledExecutorService executor)
+	public ClientDisconnectSound(OdablockConfig config, SoundEngine soundEngine)
 	{
 		this.config = config;
 		this.soundEngine = soundEngine;
-		this.executor = executor;
 	}
 
 	public void reset(GameState initialState)
@@ -44,7 +40,7 @@ public class ClientDisconnectSound
 			disconnectHandled = true;
 			if (config.clientDisconnect())
 			{
-				soundEngine.playClip(Sound.CLIENT_DISCONNECTS, executor);
+				soundEngine.play(Sound.CLIENT_DISCONNECTS);
 			}
 		}
 	}

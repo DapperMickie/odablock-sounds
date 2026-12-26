@@ -1,124 +1,80 @@
 package com.github.dappermickie.odablock.sounds;
 
 import com.github.dappermickie.odablock.OdablockConfig;
-import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
 import com.github.dappermickie.odablock.SnowballUserManager;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import java.util.HashMap;
-import java.util.Random;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.Arrays;
+import java.util.Set;
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import lombok.extern.slf4j.Slf4j;
-import net.runelite.api.Actor;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
 import net.runelite.api.Projectile;
 import net.runelite.api.coords.WorldPoint;
-import net.runelite.api.events.PlayerDespawned;
-import net.runelite.api.events.PlayerSpawned;
 import net.runelite.api.events.ProjectileMoved;
+import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.util.Text;
 
+import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
+
 @Singleton
-@Slf4j
-public class SnowBalled
+public final class SnowBalled
 {
-	@Inject
-	private Client client;
+	private static final int SNOWBALL = 861;
+	private static final int COOLDOWN_TICKS = 50;
 
-	@Inject
-	private OdablockConfig config;
+	@Inject private Client client;
+	@Inject private OdablockConfig config;
+	@Inject private SoundEngine soundEngine;
 
-	@Inject
-	private SoundEngine soundEngine;
+	private volatile Set<String> users = Set.of();
+	private int lastTick = -1;
 
-	@Inject
-	private ScheduledExecutorService executor;
-
-	private int lastSnowballTriggerTick = -1;
-
-	private Random random = new Random();
-
-	private HashMap<String, Player> playerDictionary = new HashMap<>();
-
-
-	public void onProjectileMoved(ProjectileMoved projectileMoved)
+	/** Read the local user list on the asset worker, never on a player spawn. */
+	public void loadUsers()
 	{
-		Projectile projectile = projectileMoved.getProjectile();
-		if (projectile.getId() != /*snowball*/ 861)
+		users = Set.copyOf(Arrays.asList(SnowballUserManager.getUsers()));
+	}
+
+	@Subscribe
+	public void onProjectileMoved(ProjectileMoved event)
+	{
+		Projectile projectile = event.getProjectile();
+		if (projectile.getId() != SNOWBALL || users.isEmpty())
+		{
+			return;
+		}
+		int tick = client.getTickCount();
+		if (lastTick >= 0 && tick >= lastTick && tick - lastTick < COOLDOWN_TICKS)
+		{
+			return;
+		}
+		Player local = client.getLocalPlayer();
+		if (local == null || local != projectile.getInteracting() || !config.snowballed())
 		{
 			return;
 		}
 
-		int currentTick = client.getTickCount();
-		if (lastSnowballTriggerTick >= 0 && currentTick >= lastSnowballTriggerTick
-			&& currentTick - lastSnowballTriggerTick < 50) // 30s cool down
+		// Check only a snowball targeting us. Allow a moving thrower two tiles of leeway.
+		WorldPoint origin = WorldPoint.fromLocal(client, projectile.getX1(), projectile.getY1(), client.getPlane());
+		for (Player player : client.getPlayers())
 		{
-			return;
-		}
-
-		Actor myself = client.getLocalPlayer();
-		if (myself == null)
-		{
-			return;
-		}
-
-		Actor projectileInteracting = projectile.getInteracting();
-		if (!myself.equals(projectileInteracting))
-		{
-			return;
-		}
-
-		if (!config.snowballed())
-		{
-			return;
-		}
-
-		for (Player player : playerDictionary.values())
-		{
-			WorldPoint playerWp = player.getWorldLocation();
-			WorldPoint projectileWP = WorldPoint.fromLocal(client, projectile.getX1(), projectile.getY1(), playerWp.getPlane()); // we don't care about plane
-
-			// check snowball is *roughly* from the players tile, while allowing for drive-by/moving while the projectile spawns
-			if (projectileWP != null && playerWp.distanceTo2D(projectileWP) <= 2)
+			if (player.getWorldLocation().distanceTo2D(origin) > 2)
 			{
-				lastSnowballTriggerTick = currentTick;
-				soundEngine.playClip(Sound.SNOWBALL_1, executor);
+				continue;
+			}
+			String name = player.getName();
+			if (name != null && users.contains(Text.standardize(name)))
+			{
+				lastTick = tick;
+				soundEngine.play(Sound.SNOWBALL);
 				if (config.showChatMessages())
 				{
-					client.addChatMessage(ChatMessageType.PUBLICCHAT, ODABLOCK, player.getName() + " already kicked you!", null);
+					client.addChatMessage(ChatMessageType.PUBLICCHAT, ODABLOCK, name + " already kicked you!", null);
 				}
 				return;
-			}
-		}
-	}
-
-	public void onPlayerSpawned(PlayerSpawned playerSpawned)
-	{
-		Player player = playerSpawned.getPlayer();
-		String[] users = SnowballUserManager.getUsers();
-		for (String user : users)
-		{
-			if (user.equals(Text.standardize(player.getName())))
-			{
-				playerDictionary.put(user, player);
-				return;
-			}
-		}
-	}
-
-	public void onPlayerDespawned(PlayerDespawned playerDespawned)
-	{
-		Player player = playerDespawned.getPlayer();
-		String[] users = SnowballUserManager.getUsers();
-		for (String user : users)
-		{
-			if (user.equals(Text.standardize(player.getName())))
-			{
-				playerDictionary.remove(user);
 			}
 		}
 	}

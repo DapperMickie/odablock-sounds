@@ -3,10 +3,10 @@ package com.github.dappermickie.odablock.livestreams;
 import com.github.dappermickie.odablock.ChatRightClickManager;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.RightClickAction;
-import com.github.dappermickie.odablock.sounds.LivestreamLiveSound;
+import com.github.dappermickie.odablock.Sound;
+import com.github.dappermickie.odablock.SoundEngine;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
-import net.runelite.api.GameState;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,6 +17,7 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
+import net.runelite.api.GameState;
 import net.runelite.api.events.GameTick;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.ChatColorType;
@@ -65,7 +66,7 @@ public class LivestreamManager
 	private ScheduledExecutorService executor;
 
 	@Inject
-	private LivestreamLiveSound livestreamLiveSound;
+	private SoundEngine soundEngine;
 
 	public void onGameTick(GameTick gameTick)
 	{
@@ -152,7 +153,7 @@ public class LivestreamManager
 		}
 		if (shouldPlayLiveSound(previousLivestream, newLivestream, wasSuppressingLiveSound))
 		{
-			livestreamLiveSound.playSound();
+			soundEngine.play(Sound.LIVESTREAM);
 		}
 		else if (becameOffline && !offlineAnnouncementSent)
 		{

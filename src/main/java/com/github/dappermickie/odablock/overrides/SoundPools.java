@@ -8,24 +8,25 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.TreeSet;
 
-/**
- * Sound pools are keyed by {@link Sound#getDirectory()}. Every downloaded sound folder
- * can be overridden from the panel; playback resolves overrides from the sound's directory.
- */
+/** UI order and compatibility with overrides saved before directory-based keys. */
 public final class SoundPools
 {
 	private static final Map<String, String> LEGACY_OVERRIDE_KEYS = buildLegacyKeys();
-	private static final Map<String, String> DISPLAY_NAMES = buildDisplayNames();
-	private static final Collator DISPLAY_NAME_COLLATOR = Collator.getInstance(Locale.ENGLISH);
+	private static final Map<String, String> DISPLAY_NAMES = new LinkedHashMap<>();
+	private static final List<String> ALL_DIRECTORIES;
 
 	static
 	{
-		DISPLAY_NAME_COLLATOR.setStrength(Collator.PRIMARY);
+		for (Sound sound : Sound.values())
+		{
+			DISPLAY_NAMES.put(sound.getDirectory(), sound.getDisplayName());
+		}
+		List<String> directories = new ArrayList<>(DISPLAY_NAMES.keySet());
+		Collator collator = displayOrder();
+		directories.sort((left, right) -> collator.compare(getDisplayName(left), getDisplayName(right)));
+		ALL_DIRECTORIES = List.copyOf(directories);
 	}
-
-	private static final List<String> ALL_DIRECTORIES = buildAllDirectories();
 
 	private SoundPools()
 	{
@@ -36,36 +37,22 @@ public final class SoundPools
 		return ALL_DIRECTORIES;
 	}
 
-	private static List<String> buildAllDirectories()
+	static boolean isKnown(String directory)
 	{
-		TreeSet<String> directories = new TreeSet<>();
-		for (Sound sound : Sound.values())
-		{
-			directories.add(sound.getDirectory());
-		}
-		List<String> sorted = new ArrayList<>(directories);
-		sorted.sort(SoundPools::compareByDisplayName);
-		return Collections.unmodifiableList(sorted);
+		return DISPLAY_NAMES.containsKey(directory);
 	}
 
-	public static List<String> allDirectoriesSortedByDisplayName()
+	static Collator displayOrder()
 	{
-		return allDirectories();
+		Collator collator = Collator.getInstance(Locale.ENGLISH);
+		collator.setStrength(Collator.PRIMARY);
+		return collator;
 	}
 
-	public static int compareByDisplayName(final String leftDirectory, final String rightDirectory)
+	public static String getDisplayName(String directory)
 	{
-		return DISPLAY_NAME_COLLATOR.compare(getDisplayName(leftDirectory), getDisplayName(rightDirectory));
-	}
-
-	public static int compareDisplayLabels(final String leftLabel, final String rightLabel)
-	{
-		return DISPLAY_NAME_COLLATOR.compare(leftLabel, rightLabel);
-	}
-
-	public static String getDisplayName(final String directory)
-	{
-		return DISPLAY_NAMES.getOrDefault(directory, SoundLabelNormalizer.normalize(directory));
+		String label = DISPLAY_NAMES.get(directory);
+		return label == null ? SoundLabelNormalizer.normalize(directory) : label;
 	}
 
 	/**
@@ -123,62 +110,5 @@ public final class SoundPools
 		legacy.put("snowballed", "snowball");
 		legacy.put("killingRat", "killingrat");
 		return Collections.unmodifiableMap(legacy);
-	}
-
-	private static Map<String, String> buildDisplayNames()
-	{
-		Map<String, String> names = new LinkedHashMap<>();
-		names.put("death", "Death");
-		names.put("levelup", "Level Up");
-		names.put("regulargamon", "Level 99");
-		names.put("biggamon", "Max Total Level");
-		names.put("collectionlog", "Collection Log");
-		names.put("quest", "Quest Completed");
-		names.put("combattask", "Combat Achievement");
-		names.put("achievementdiary", "Achievement Diary");
-		names.put("newpet", "New Pet");
-		names.put("thecrane", "The Crane");
-		names.put("pettingdog", "Pet Dog");
-		names.put("accepttrade", "Accept Trade");
-		names.put("declinetrade", "Decline Trade");
-		names.put("dismissrandomevent", "Dismiss Random Event");
-		names.put("gettingragged", "Random Event Spawned");
-		names.put("vengeance", "Vengeance");
-		names.put("playerkilling", "Killing Player");
-		names.put("reportplayer", "Report Player");
-		names.put("zebakroar", "Zebak Roar");
-		names.put("rubyproc", "Ruby Bolt Proc");
-		names.put("typingbankpin", "Bank Pin");
-		names.put("smited", "Prayer Down");
-		names.put("turningonrun", "Turn On Run");
-		names.put("itemdrop", "Item Drop");
-		names.put("redemption", "Redemption Proc");
-		names.put("ddsspec", "DDS Spec");
-		names.put("agsspec", "AGS Spec");
-		names.put("acbspec", "ACB Spec");
-		names.put("dhchop", "DH Axe Chop");
-		names.put("dhhack", "DH Axe Hack");
-		names.put("dhsmash", "DH Axe Smash");
-		names.put("dhblock", "DH Axe Block");
-		names.put("gettingpurple", "Purple Chest");
-		names.put("whitelight", "White Chest Light");
-		names.put("toachestopens", "Opening the Chest (TOA / TFA)");
-		names.put("pkchest", "PK Chest");
-		names.put("givebone", "Give Bone");
-		names.put("hairdresser", "Hairdresser");
-		names.put("snowball", "Snowballed");
-		names.put("killingrat", "Killing Rat / Scurrius");
-		names.put("odasalert", "Notification Alert");
-		names.put("livestream", "Livestream Go Live");
-		names.put("phoenixnecklace", "Phoenix Necklace");
-		names.put("fahhhhh", "Empty Barrows / Moons Chest");
-		names.put("welcomescreen", "Welcome Screen");
-		names.put("crypt", "Crypt (Dharok Barrows)");
-		names.put("freeze", "Freeze");
-		names.put("nightmareparasite", "Nightmare Parasite");
-		names.put("warriors", "Odablock Warriors");
-		names.put("terry", "Terry - Odablock X @ACRAZEOFFICIAL");
-		names.put("clientdisconnects", "Client Disconnects");
-		return Collections.unmodifiableMap(names);
 	}
 }

@@ -4,45 +4,27 @@ import com.github.dappermickie.odablock.overrides.SoundOverrideService;
 import com.github.dappermickie.odablock.overrides.SoundPools;
 import java.awt.BorderLayout;
 import java.awt.Color;
-import java.awt.CardLayout;
 import java.awt.Cursor;
-import java.awt.Dimension;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.util.Locale;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
 import javax.swing.border.CompoundBorder;
 import javax.swing.border.EmptyBorder;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
-import net.runelite.client.ui.components.IconTextField;
-import net.runelite.client.ui.components.PluginErrorPanel;
 import net.runelite.client.util.SwingUtil;
 
 class ActionPickerView extends JPanel
 {
-	private static final String CARD_RESULTS = "RESULTS";
-	private static final String CARD_INFO = "INFO";
-
 	private final SoundOverrideService soundOverrideService;
 	private final Consumer<String> onPoolSelected;
 	private final Runnable onCancel;
 
-	private final IconTextField searchField;
-	private final VerticalScrollPane scrollPane;
-	private final VerticalScrollPane.ScrollableContainer rowsContainer;
-	private final CardLayout cardLayout;
-	private final JPanel cardPanel;
-	private final PluginErrorPanel infoPanel;
+	private final PickerResults results = new PickerResults();
 
 	ActionPickerView(
 		SoundOverrideService soundOverrideService,
@@ -53,39 +35,27 @@ class ActionPickerView extends JPanel
 		this.onPoolSelected = onPoolSelected;
 		this.onCancel = onCancel;
 
-		this.searchField = new IconTextField();
-		this.scrollPane = new VerticalScrollPane();
-		this.rowsContainer = scrollPane.getContainer();
-		this.cardLayout = new CardLayout();
-		this.cardPanel = new JPanel(cardLayout);
-		this.infoPanel = new PluginErrorPanel();
-
 		setLayout(new BorderLayout());
 		setBackground(ColorScheme.DARK_GRAY_COLOR);
 
-		configureSearchField();
-		buildCardPanel();
-
 		add(buildHeader(), BorderLayout.NORTH);
-		add(cardPanel, BorderLayout.CENTER);
+		add(results, BorderLayout.CENTER);
 	}
 
 	void refresh()
 	{
-		searchField.setText("");
-		SwingUtilities.invokeLater(() -> {
-			rebuildRows();
-			searchField.requestFocusInWindow();
-		});
+		results.reset();
+		var overrides = soundOverrideService.getOverrides();
+		for (String directory : SoundPools.allDirectories())
+		{
+			String label = SoundPools.getDisplayName(directory);
+			results.addRow(createRow(directory, label, overrides.containsKey(directory)), label, directory);
+		}
+		results.showRows();
 	}
 
 	private JPanel buildHeader()
 	{
-		JPanel header = new JPanel();
-		header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
-		header.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		header.setBorder(new EmptyBorder(10, 10, 6, 10));
-
 		JLabel titleLabel = new JLabel("New Override");
 		titleLabel.setFont(FontManager.getRunescapeBoldFont());
 		titleLabel.setForeground(Color.WHITE);
@@ -110,101 +80,7 @@ class ActionPickerView extends JPanel
 		titleRow.add(titleLabel, BorderLayout.WEST);
 		titleRow.add(closeButton, BorderLayout.EAST);
 
-		JLabel subtitle = new JLabel("Choose which sound to override");
-		subtitle.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
-		subtitle.setBorder(new EmptyBorder(4, 0, 8, 0));
-
-		header.add(titleRow);
-		header.add(subtitle);
-		header.add(searchField);
-		header.setMaximumSize(new Dimension(Integer.MAX_VALUE, header.getPreferredSize().height));
-		return header;
-	}
-
-	private void configureSearchField()
-	{
-		searchField.setIcon(IconTextField.Icon.SEARCH);
-		searchField.setPreferredSize(new Dimension(100, 28));
-		searchField.setBackground(ColorScheme.DARKER_GRAY_COLOR);
-		searchField.setHoverBackgroundColor(ColorScheme.DARK_GRAY_HOVER_COLOR);
-		searchField.addClearListener(this::rebuildRows);
-		searchField.getDocument().addDocumentListener(new DocumentListener()
-		{
-			@Override
-			public void insertUpdate(DocumentEvent e)
-			{
-				rebuildRows();
-			}
-
-			@Override
-			public void removeUpdate(DocumentEvent e)
-			{
-				rebuildRows();
-			}
-
-			@Override
-			public void changedUpdate(DocumentEvent e)
-			{
-				rebuildRows();
-			}
-		});
-	}
-
-	private void buildCardPanel()
-	{
-		cardPanel.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		JPanel infoWrapper = new JPanel(new BorderLayout());
-		infoWrapper.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		infoWrapper.setBorder(new EmptyBorder(20, 8, 20, 8));
-		infoPanel.setContent("No matches", "No sounds match your search.");
-		infoWrapper.add(infoPanel, BorderLayout.NORTH);
-
-		cardPanel.add(scrollPane, CARD_RESULTS);
-		cardPanel.add(infoWrapper, CARD_INFO);
-		cardLayout.show(cardPanel, CARD_RESULTS);
-	}
-
-	private void rebuildRows()
-	{
-		SwingUtil.fastRemoveAll(rowsContainer);
-
-		String query = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(Locale.ENGLISH);
-		int matchCount = 0;
-		for (String poolDirectory : SoundPools.allDirectories())
-		{
-			String displayName = SoundPools.getDisplayName(poolDirectory);
-			if (!query.isEmpty()
-				&& !displayName.toLowerCase(Locale.ENGLISH).contains(query)
-				&& !poolDirectory.toLowerCase(Locale.ENGLISH).contains(query))
-			{
-				continue;
-			}
-
-			boolean alreadyOverridden = !soundOverrideService.getOverrideFileNames(poolDirectory).isEmpty();
-			JPanel row = createRow(poolDirectory, displayName, alreadyOverridden);
-
-			JPanel margin = new JPanel(new BorderLayout());
-			margin.setBackground(ColorScheme.DARK_GRAY_COLOR);
-			margin.setBorder(new EmptyBorder(2, 8, 2, 8));
-			margin.add(row, BorderLayout.CENTER);
-			margin.setMaximumSize(new Dimension(Integer.MAX_VALUE, margin.getPreferredSize().height));
-			rowsContainer.add(margin);
-			matchCount++;
-		}
-
-		if (matchCount == 0)
-		{
-			cardLayout.show(cardPanel, CARD_INFO);
-		}
-		else
-		{
-			rowsContainer.add(Box.createVerticalGlue());
-			cardLayout.show(cardPanel, CARD_RESULTS);
-		}
-
-		rowsContainer.revalidate();
-		rowsContainer.repaint();
-		scrollPane.scrollToTop();
+		return results.header(titleRow, new JLabel("Choose a sound to override"));
 	}
 
 	private JPanel createRow(String poolDirectory, String displayName, boolean alreadyOverridden)

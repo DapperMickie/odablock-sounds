@@ -3,196 +3,85 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import java.util.Random;
-import lombok.extern.slf4j.Slf4j;
+import java.util.Set;
+import javax.inject.Inject;
+import javax.inject.Singleton;
 import net.runelite.api.Actor;
 import net.runelite.api.Client;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
-import net.runelite.api.annotations.Varbit;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.InteractingChanged;
 import net.runelite.api.events.NpcDespawned;
+import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.game.NpcUtil;
 import net.runelite.client.util.Text;
 
-import javax.inject.Inject;
-import javax.inject.Singleton;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
 @Singleton
-@Slf4j
-public class KillingRat extends TimedSoundBase
+public final class KillingRat
 {
+	private static final Set<String> RATS = Set.of(
+		"rat", "giant rat", "scurrius", "zombie rat", "brine rat", "hell-rat behemoth",
+		"dungeon rat", "crypt rat", "giant crypt rat", "giant rat (scurrius)"
+	);
 
-	@Inject
-	private Client client;
+	@Inject private Client client;
+	@Inject private OdablockConfig config;
+	@Inject private SoundEngine soundEngine;
+	@Inject private NpcUtil npcUtil;
 
-	@Inject
-	private OdablockConfig config;
+	private final TickCooldown cooldown = new TickCooldown(10);
+	private NPC target;
+	private int lastContact;
 
-	@Inject
-	private SoundEngine soundEngine;
-
-	@Inject
-	private ScheduledExecutorService executor;
-
-	@Inject
-	private NpcUtil npcUtil;
-
-	private NPC currentlyInteractingWithRat;
-	private int lastInteractedWithRatTick = -1;
-
-	private static final Pattern KILLCOUNT_PATTERN = Pattern.compile("Your Scurrius kill count is:.*");
-
-	private String[] ratNames = new String[]{
-		"rat",
-		"giant rat",
-		"scurrius",
-		"zombie rat",
-		"brine rat",
-		"hell-rat behemoth",
-		"dungeon rat",
-		"crypt rat",
-		"giant crypt rat",
-		"giant rat (scurrius)" // ?
-	};
-
-	KillingRat()
+	boolean onChatMessage(ChatMessage event)
 	{
-		super(10);
+		if ("".equals(event.getName()) && event.getMessage().startsWith("Your Scurrius kill count is:")
+			&& config.killingRat() && cooldown.tryAcquire(client.getTickCount()))
+		{
+			soundEngine.play(Sound.KILLING_RAT_OR_SCURRIUS);
+			return true;
+		}
+		return false;
 	}
 
-	public boolean onChatMessage(ChatMessage chatMessage)
+	@Subscribe
+	public void onNpcDespawned(NpcDespawned event)
 	{
-		if (!config.killingRat())
+		NPC npc = event.getNpc();
+		if (target == null || npc != target)
 		{
-			return false;
+			return;
 		}
-
-		if (!"".equals(chatMessage.getName()))
+		target = null;
+		int tick = client.getTickCount();
+		if (tick - lastContact <= 10 && config.killingRat() && npcUtil.isDying(npc)
+			&& isRat(npc) && cooldown.tryAcquire(tick))
 		{
-			return false;
+			soundEngine.play(Sound.KILLING_RAT_OR_SCURRIUS);
 		}
-
-		int currentTick = client.getTickCount();
-		if (!canPlaySound(currentTick))
-		{
-			return false;
-		}
-
-		if (!KILLCOUNT_PATTERN.matcher(chatMessage.getMessage()).matches())
-		{
-			return false;
-		}
-
-		setLastPlayedTickTick(currentTick);
-		soundEngine.playClip(Sound.KILLING_RAT_OR_SCURRIUS_1, executor);
-		return true;
 	}
 
-	public void onNpcDespawned(NpcDespawned npcDespawned)
-	{
-		if (!config.killingRat())
-		{
-			return;
-		}
-		int currentTick = client.getTickCount();
-		if (!canPlaySound(currentTick))
-		{
-			return;
-		}
-
-		NPC npc = npcDespawned.getNpc();
-
-		if (npc != currentlyInteractingWithRat)
-		{
-			return;
-		}
-
-		if (!npcUtil.isDying(npc))
-		{
-			return;
-		}
-
-		if (!isNpcRat(npc))
-		{
-			return;
-		}
-
-		if (currentTick - lastInteractedWithRatTick > 10)
-		{
-			// Someone else probably killed it
-			return;
-		}
-
-		setLastPlayedTickTick(currentTick);
-		soundEngine.playClip(Sound.KILLING_RAT_OR_SCURRIUS_1, executor);
-	}
-
-
+	@Subscribe
 	public void onInteractingChanged(InteractingChanged event)
 	{
-		// Check if we don't have a player, return
-		if (!(event.getSource() instanceof Player) && !(event.getTarget() instanceof Player))
+		Player local = client.getLocalPlayer();
+		if (local == null)
 		{
 			return;
 		}
-
-		Player player;
-		NPC npc;
-
-		// Check if source is player
-		if (event.getSource() instanceof Player)
+		Actor other = event.getSource() == local ? event.getTarget()
+			: event.getTarget() == local ? event.getSource() : null;
+		if (other instanceof NPC && isRat((NPC) other))
 		{
-			// Check if target is npc, if not return
-			if (!(event.getTarget() instanceof NPC))
-			{
-				return;
-			}
-			player = (Player) event.getSource();
-			npc = (NPC) event.getTarget();
+			target = (NPC) other;
+			lastContact = client.getTickCount();
 		}
-		else
-		{
-			// Check if source is npc, if not return
-			if (!(event.getSource() instanceof NPC))
-			{
-				return;
-			}
-			player = (Player) event.getTarget();
-			npc = (NPC) event.getSource();
-		}
-
-		Player localPlayer = client.getLocalPlayer();
-		// We must be interacting with the npc
-		if (player != localPlayer)
-		{
-			return;
-		}
-
-		// Check if npc is rat
-		if (!isNpcRat(npc))
-		{
-			return;
-		}
-		lastInteractedWithRatTick = client.getTickCount();
-		currentlyInteractingWithRat = npc;
 	}
 
-	private boolean isNpcRat(NPC npc)
+	private static boolean isRat(NPC npc)
 	{
-		String name = Text.standardize(npc.getName());
-		for (String ratName : ratNames)
-		{
-			if (ratName.equals(name))
-			{
-				return true;
-			}
-		}
-
-		return false;
+		String name = npc.getName();
+		return name != null && RATS.contains(Text.standardize(name));
 	}
 }

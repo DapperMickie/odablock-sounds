@@ -3,12 +3,8 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.widgets.Widget;
@@ -16,10 +12,8 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.util.Text;
 
 @Singleton
-@Slf4j
 public class PkChest
 {
-
 	@Inject
 	private Client client;
 
@@ -29,10 +23,6 @@ public class PkChest
 	@Inject
 	private SoundEngine soundEngine;
 
-	@Inject
-	private ScheduledExecutorService executor;
-
-	@Getter(AccessLevel.PACKAGE)
 	@Inject
 	private ClientThread clientThread;
 
@@ -58,7 +48,7 @@ public class PkChest
 		{
 			if (Text.standardize(widget.getText()).startsWith("value in chest: "))
 			{
-				soundEngine.playClip(Sound.CLICKING_PK_LOOT_CHEST, executor);
+				soundEngine.play(Sound.CLICKING_PK_LOOT_CHEST);
 			}
 		}
 	}

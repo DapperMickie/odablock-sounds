@@ -3,22 +3,17 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import lombok.extern.slf4j.Slf4j;
-import net.runelite.api.Client;
+import javax.inject.Inject;
+import javax.inject.Singleton;
 import net.runelite.api.ChatMessageType;
+import net.runelite.api.Client;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.client.util.Text;
 
-import javax.inject.Inject;
-import javax.inject.Singleton;
-import java.util.concurrent.ScheduledExecutorService;
-
 @Singleton
-@Slf4j
 public class ReportPlayer
 {
-
 	@Inject
 	private Client client;
 
@@ -28,18 +23,15 @@ public class ReportPlayer
 	@Inject
 	private SoundEngine soundEngine;
 
-	@Inject
-	private ScheduledExecutorService executor;
-
 	private static final String REPORT_FOR = "Report for";
 	private static final String REPORT_CONFIRMATION = "Thank you for submitting your abuse report";
 	private static final int DUPLICATE_WINDOW_TICKS = 2;
 
-	private int lastPlaybackTick = Integer.MIN_VALUE;
+	private final TickCooldown cooldown = new TickCooldown(DUPLICATE_WINDOW_TICKS);
 
 	public void onMenuOptionClicked(MenuOptionClicked menuOptionClicked)
 	{
-		if (config.sendReport() && isReportOption(menuOptionClicked.getMenuOption()))
+		if (isReportOption(menuOptionClicked.getMenuOption()) && config.sendReport())
 		{
 			playSoundOnce();
 		}
@@ -47,8 +39,7 @@ public class ReportPlayer
 
 	public void onChatMessage(ChatMessage chatMessage)
 	{
-		if (config.sendReport()
-			&& chatMessage.getType() == ChatMessageType.GAMEMESSAGE
+		if (chatMessage.getType() == ChatMessageType.GAMEMESSAGE && config.sendReport()
 			&& isReportConfirmation(chatMessage.getMessage()))
 		{
 			playSoundOnce();
@@ -67,15 +58,9 @@ public class ReportPlayer
 
 	private void playSoundOnce()
 	{
-		int currentTick = client.getTickCount();
-		if (lastPlaybackTick != Integer.MIN_VALUE
-			&& currentTick >= lastPlaybackTick
-			&& currentTick - lastPlaybackTick <= DUPLICATE_WINDOW_TICKS)
+		if (cooldown.tryAcquire(client.getTickCount()))
 		{
-			return;
+			soundEngine.play(Sound.REPORT_PLAYER);
 		}
-
-		lastPlaybackTick = currentTick;
-		soundEngine.playClip(Sound.REPORT_PLAYER_1, executor);
 	}
 }

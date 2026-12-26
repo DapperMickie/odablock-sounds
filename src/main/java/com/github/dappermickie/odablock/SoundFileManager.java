@@ -1,25 +1,17 @@
 package com.github.dappermickie.odablock;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.RuneLite;
 import okhttp3.HttpUrl;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
-
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.stream.Collectors;
 
 @Slf4j
 public abstract class SoundFileManager
@@ -39,7 +31,10 @@ public abstract class SoundFileManager
 
 	private static volatile boolean isUpdating = false;
 
-	private static final Map<String, String[]> soundDirectoryMap = new ConcurrentHashMap<>();
+	public static File getDownloadDirectory()
+	{
+		return DOWNLOAD_DIR;
+	}
 
 	@SuppressWarnings("ResultOfMethodCallIgnored")
 	public static void ensureDownloadDirectoryExists()
@@ -83,11 +78,14 @@ public abstract class SoundFileManager
 			boolean complete = true;
 			for (Sound sound : Sound.values())
 			{
-				Path destination = directory.resolve(sound.getDirectory()).resolve(sound.getResourceName());
-				if (refresh || !isValidWav(destination))
+				for (String fileName : sound.getFileNames())
 				{
-					// One unavailable addition must not prevent the rest of the catalog downloading.
-					complete &= downloadSound(sound, destination, okHttpClient);
+					Path destination = directory.resolve(sound.getDirectory()).resolve(fileName);
+					if (refresh || !isValidWav(destination))
+					{
+						// Continue the catalog even if an individual file is unavailable.
+						complete &= downloadAsset(sound.getDirectory(), fileName, destination, okHttpClient, false);
+					}
 				}
 			}
 			if (complete)
@@ -97,7 +95,6 @@ public abstract class SoundFileManager
 		}
 		finally
 		{
-			clearAllSoundDirectoryCaches();
 			isUpdating = false;
 		}
 	}
@@ -128,11 +125,6 @@ public abstract class SoundFileManager
 			log.warn("Odablock Plugin could not download sound version", e);
 		}
 		return -1;
-	}
-
-	private static boolean downloadSound(Sound sound, Path destination, OkHttpClient okHttpClient)
-	{
-		return downloadAsset(sound.getDirectory(), sound.getResourceName(), destination, okHttpClient, false);
 	}
 
 	public static void downloadMissingBarrowsFaces(OkHttpClient okHttpClient)
@@ -220,119 +212,6 @@ public abstract class SoundFileManager
 		{
 			return false;
 		}
-	}
-
-	public static File getSoundStream(Sound sound) throws FileNotFoundException
-	{
-		String[] soundFileArray = getOrLoadSoundFiles(sound.getDirectory(), false);
-		if (soundFileArray.length == 0)
-		{
-			return null;
-		}
-		return Paths.get(RandomSoundUtility.getRandomSound(soundFileArray)).toFile();
-	}
-
-	public static List<File> listCandidateSoundFiles(Sound sound)
-	{
-		return listCandidateSoundFiles(sound, false);
-	}
-
-	public static List<File> listCandidateSoundFiles(Sound sound, boolean refreshCache)
-	{
-		String[] soundFileArray = getOrLoadSoundFiles(sound.getDirectory(), refreshCache);
-		if (soundFileArray.length == 0)
-		{
-			return Collections.emptyList();
-		}
-
-		return Arrays.stream(soundFileArray)
-			.map(Paths::get)
-			.map(Path::toFile)
-			.collect(Collectors.toList());
-	}
-
-	public static void clearSoundDirectoryCache(Sound sound)
-	{
-		soundDirectoryMap.remove(sound.getDirectory());
-	}
-
-	public static void clearAllSoundDirectoryCaches()
-	{
-		soundDirectoryMap.clear();
-	}
-
-	public static List<File> listFilesInDirectory(String directory, boolean refreshCache)
-	{
-		String[] soundFileArray = getOrLoadSoundFiles(directory, refreshCache);
-		if (soundFileArray.length == 0)
-		{
-			return Collections.emptyList();
-		}
-		return Arrays.stream(soundFileArray)
-			.map(Paths::get)
-			.map(Path::toFile)
-			.collect(Collectors.toList());
-	}
-
-	public static File lookupFile(String directory, String fileName)
-	{
-		if (directory == null || fileName == null)
-		{
-			return null;
-		}
-		for (File file : listFilesInDirectory(directory, false))
-		{
-			if (fileName.equals(file.getName()))
-			{
-				return file;
-			}
-		}
-		return null;
-	}
-
-	private static String[] getOrLoadSoundFiles(String directory, boolean refreshCache)
-	{
-		if (directory == null)
-		{
-			return new String[0];
-		}
-
-		if (refreshCache)
-		{
-			soundDirectoryMap.remove(directory);
-		}
-
-		String[] cached = soundDirectoryMap.computeIfAbsent(directory, key -> {
-			String[] files = loadSoundFilesFromDisk(key);
-			return files.length == 0 ? null : files;
-		});
-		return cached == null ? new String[0] : cached;
-	}
-
-	private static String[] loadSoundFilesFromDisk(String directory)
-	{
-		File soundDirectoryPath = Paths.get(DOWNLOAD_DIR.getPath(), directory).toFile();
-		File customSoundDirectoryPath = Paths.get(soundDirectoryPath.getPath(), "custom").toFile();
-		File[] files = customSoundDirectoryPath.listFiles(SoundFileManager::isSoundFile);
-		if (files == null || files.length == 0)
-		{
-			files = soundDirectoryPath.listFiles(SoundFileManager::isSoundFile);
-		}
-
-		String[] soundFileArray = files == null
-			? new String[0]
-			: Arrays.stream(files)
-				.filter(file -> !file.isDirectory())
-				.map(File::getAbsolutePath)
-				.distinct()
-				.toArray(String[]::new);
-
-		return soundFileArray;
-	}
-
-	private static boolean isSoundFile(File file)
-	{
-		return file.isFile() && file.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".wav");
 	}
 
 	public static int getSoundVersion() throws IOException

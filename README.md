@@ -99,10 +99,8 @@ We have implemented a few systems to support all of these features.
 
 #### Sound system
 
-First and foremost we have implemented a sound system that consists of a [sound engine](https://github.com/DapperMickie/odablock-sounds/blob/master/src/main/java/com/github/dappermickie/odablock/SoundEngine.java) and a [sound file manager](https://github.com/DapperMickie/odablock-sounds/blob/master/src/main/java/com/github/dappermickie/odablock/SoundFileManager.java) to play all the sounds.
-
-Sounds are downloaded to the local file system instead of being 'baked in' to the plugin build, allowing for further
-expansion in the future while also 'supporting' user-swapped sounds for pre-existing events/actions (please refer to the warning section of `Customising your sounds`).
+[Sound.java](src/main/java/com/github/dappermickie/odablock/Sound.java) lists the available actions, their picker labels and their recordings.
+The plugin downloads the recordings into your RuneLite folder. Each action plays a random file from its default pool or your [custom selection](#customizing-your-sounds).
 
 #### Snowball system
 
@@ -126,6 +124,8 @@ Because the OSRS team adds new player kill lines from time to time, we've chosen
 PulseAudio on Linux can just refuse to accept the audio formats used despite claiming to accept them.
 
 ## Development
+
+See [Adding a sound](CONTRIBUTING.md) to add a recording, wire up a new event or check an override.
 
 Use JDK 11 or newer with the checked-in Gradle 8.10 wrapper. Compilation targets Java 11.
 

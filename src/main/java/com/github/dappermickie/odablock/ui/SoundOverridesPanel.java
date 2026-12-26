@@ -2,16 +2,13 @@ package com.github.dappermickie.odablock.ui;
 
 import com.github.dappermickie.odablock.SoundEngine;
 import com.github.dappermickie.odablock.overrides.SoundOverrideService;
-import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
-import javax.inject.Singleton;
 import javax.swing.SwingUtilities;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.PluginPanel;
 
-@Singleton
 public class SoundOverridesPanel extends PluginPanel
 {
 	static final String CARD_LIST = "LIST";
@@ -19,6 +16,7 @@ public class SoundOverridesPanel extends PluginPanel
 	static final String CARD_SOUND_PICKER = "SOUND_PICKER";
 
 	private final SoundOverrideService soundOverrideService;
+	private final ScheduledExecutorService executor;
 
 	private final CardLayout cardLayout;
 	private final OverridesListView listView;
@@ -33,6 +31,7 @@ public class SoundOverridesPanel extends PluginPanel
 	{
 		super(false);
 		this.soundOverrideService = soundOverrideService;
+		this.executor = executor;
 
 		setBackground(ColorScheme.DARK_GRAY_COLOR);
 		this.cardLayout = new CardLayout();
@@ -40,6 +39,7 @@ public class SoundOverridesPanel extends PluginPanel
 
 		this.listView = new OverridesListView(
 			soundOverrideService,
+			executor,
 			this::showActionPicker,
 			this::showSoundPicker
 		);
@@ -65,10 +65,16 @@ public class SoundOverridesPanel extends PluginPanel
 	@Override
 	public void onActivate()
 	{
-		SwingUtilities.invokeLater(() -> {
-			soundOverrideService.sanitizePersistedOverrides(true);
-			listView.refresh();
+		executor.execute(() -> {
+			soundOverrideService.refreshFiles();
+			SwingUtilities.invokeLater(listView::refresh);
 		});
+	}
+
+	void profileChanged()
+	{
+		soundPickerView.cancelLoad();
+		showList();
 	}
 
 	private void showList()

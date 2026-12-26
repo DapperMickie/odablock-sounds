@@ -1,20 +1,11 @@
 package com.github.dappermickie.odablock.sounds;
 
-
-import com.github.dappermickie.odablock.DhAxeStyles;
 import com.github.dappermickie.odablock.OdablockConfig;
-import com.github.dappermickie.odablock.OdablockVarbitValues;
-import com.github.dappermickie.odablock.OdablockVarbits;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import java.util.Random;
 import java.util.Set;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import lombok.AccessLevel;
-import lombok.Getter;
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
 import net.runelite.api.EquipmentInventorySlot;
 import net.runelite.api.InventoryID;
@@ -22,141 +13,80 @@ import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
 import net.runelite.api.ItemID;
 import net.runelite.api.events.VarbitChanged;
+import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.game.ItemVariationMapping;
 
 @Singleton
-@Slf4j
-public class DhAxe extends TimedSoundBase
+public final class DhAxe
 {
+	private static final Set<Integer> AXES = Set.of(ItemID.DHAROKS_GREATAXE, ItemID.SOULREAPER_AXE);
+	private final TickCooldown cooldown = new TickCooldown(5);
 
-	@Inject
-	private Client client;
+	@Inject private Client client;
+	@Inject private OdablockConfig config;
+	@Inject private SoundEngine soundEngine;
+	@Inject private ClientThread clientThread;
 
-	@Inject
-	private OdablockConfig config;
+	private int mode = -1;
+	private int stance = -1;
+	private boolean weaponEquipped;
 
-	@Inject
-	private SoundEngine soundEngine;
-
-	@Inject
-	private ScheduledExecutorService executor;
-	@Getter(AccessLevel.PACKAGE)
-	@Inject
-	private ClientThread clientThread;
-
-	private static final Random random = new Random();
-
-	private int current43 = -1;
-	private int current46 = -1;
-	private int current843 = 0;
-	private DhAxeStyles dhAxeStyle;
-	private static final Set<Integer> DH_AXE_BASE_IDS = Set.of(ItemID.DHAROKS_GREATAXE, ItemID.SOULREAPER_AXE);
-
-	DhAxe()
+	public void onVarbitChanged(VarbitChanged event)
 	{
-		super(5);
+		// Track the style even when disabled. Equipping another weapon can leave it unchanged.
+		switch (event.getVarpId())
+		{
+			case VarPlayerID.COM_MODE:
+				mode = event.getValue();
+				break;
+			case VarPlayerID.COM_STANCE:
+				stance = event.getValue();
+				break;
+			case VarPlayerID.RANDOMHITSOUND:
+				weaponEquipped = event.getValue() != 0;
+				break;
+			default:
+				return;
+		}
+		if (config.dhAxe())
+		{
+			clientThread.invokeLater(this::play);
+		}
 	}
 
-	public void onVarbitChanged(VarbitChanged varbitChanged)
+	private void play()
 	{
-		final int varpId = varbitChanged.getVarpId();
-		final int value = varbitChanged.getValue();
-
-		// Always set current values because if you switch weapons and the values stay the same, this method won't get triggered
-		if (varpId == OdablockVarbits.COMBAT_STYLE_43.VarpId)
-		{
-			current43 = value;
-		}
-		else if (varpId == OdablockVarbits.COMBAT_STYLE_46.VarpId)
-		{
-			current46 = value;
-		}
-		else if (varpId == OdablockVarbits.IS_WEARING_WEAPON.VarpId)
-		{
-			current843 = value;
-		}
-		else
+		Sound sound = style();
+		int tick = client.getTickCount();
+		if (!weaponEquipped || sound == null || !cooldown.ready(tick))
 		{
 			return;
 		}
-
-		if (!config.dhAxe())
+		ItemContainer equipment = client.getItemContainer(InventoryID.EQUIPMENT);
+		Item weapon = equipment == null ? null : equipment.getItem(EquipmentInventorySlot.WEAPON.getSlotIdx());
+		// ItemVariationMapping also covers degraded and ornamented weapons.
+		if (weapon != null && AXES.contains(ItemVariationMapping.map(weapon.getId()))
+			&& cooldown.tryAcquire(tick))
 		{
-			return;
+			soundEngine.play(sound);
 		}
-		clientThread.invokeLater(this::playSound);
 	}
 
-	public void playSound()
+	private Sound style()
 	{
-		// Only necessary to do any checks if we're wearing the dh axe
-		// And if we're not depositing worn items to the bank
-		if (!isUsingDhAxe())
+		switch (mode)
 		{
-			return;
-		}
-
-		Sound sound = getSoundForDhAxeStyle();
-		if (sound == null)
-		{
-			return;
-		}
-		final int currentTick = client.getTickCount();
-		if (canPlaySound(currentTick))
-		{
-			soundEngine.playClip(sound, executor);
-
-			setLastPlayedTickTick(currentTick);
+			case 0:
+				return stance == 1 ? Sound.DH_AXE_CHOP : null;
+			case 1:
+				return stance == 2 ? Sound.DH_AXE_HACK : null;
+			case 2:
+				return stance == 2 ? Sound.DH_AXE_SMASH : null;
+			case 3:
+				return stance == 3 ? Sound.DH_AXE_BLOCK : null;
+			default:
+				return null;
 		}
 	}
-
-	private boolean isUsingDhAxe()
-	{
-		if (current843 == 0)
-		{
-			return false;
-		}
-
-		final ItemContainer itemContainer = client.getItemContainer(InventoryID.EQUIPMENT);
-		if (itemContainer == null)
-		{
-			return false;
-		}
-		final Item item = itemContainer.getItem(EquipmentInventorySlot.WEAPON.getSlotIdx());
-		if (item == null)
-		{
-			return false;
-		}
-		// Variant mapping fix by @janezicmatej: https://github.com/DapperMickie/odablock-sounds/pull/97
-		final int baseItemId = ItemVariationMapping.map(item.getId());
-		return DH_AXE_BASE_IDS.contains(baseItemId);
-	}
-
-	private Sound getSoundForDhAxeStyle()
-	{
-		Sound sound = null;
-		if (current43 == OdablockVarbitValues.COMBAT_STYLE_43_0.Value &&
-			current46 == OdablockVarbitValues.COMBAT_STYLE_46_1.Value)
-		{
-			sound = Sound.DH_AXE_CHOP;
-		}
-		else if (current43 == OdablockVarbitValues.COMBAT_STYLE_43_1.Value &&
-			current46 == OdablockVarbitValues.COMBAT_STYLE_46_2.Value)
-		{
-			sound = Sound.DH_AXE_HACK;
-		}
-		else if (current43 == OdablockVarbitValues.COMBAT_STYLE_43_2.Value &&
-			current46 == OdablockVarbitValues.COMBAT_STYLE_46_2.Value)
-		{
-			sound = Sound.DH_AXE_SMASH;
-		}
-		else if (current43 == OdablockVarbitValues.COMBAT_STYLE_43_3.Value &&
-			current46 == OdablockVarbitValues.COMBAT_STYLE_46_3.Value)
-		{
-			sound = Sound.DH_AXE_BLOCK;
-		}
-		return sound;
-	}
-
 }

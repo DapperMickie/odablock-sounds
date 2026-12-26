@@ -1,31 +1,27 @@
 package com.github.dappermickie.odablock.sounds;
 
 import com.github.dappermickie.odablock.OdablockConfig;
-import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
-
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Random;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.Varbits;
+import net.runelite.api.annotations.Varbit;
+import net.runelite.api.events.VarbitChanged;
+import net.runelite.client.eventbus.Subscribe;
+
+import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
 import static net.runelite.api.Varbits.DIARY_KARAMJA_EASY;
 import static net.runelite.api.Varbits.DIARY_KARAMJA_HARD;
 import static net.runelite.api.Varbits.DIARY_KARAMJA_MEDIUM;
-import net.runelite.api.annotations.Varbit;
-import net.runelite.api.events.VarbitChanged;
 
 @Singleton
-@Slf4j
 public class AchievementDiaries
 {
-
 	@Inject
 	private Client client;
 
@@ -35,13 +31,12 @@ public class AchievementDiaries
 	@Inject
 	private SoundEngine soundEngine;
 
-	@Inject
-	private ScheduledExecutorService executor;
-	private static final Random random = new Random();
+	private static final int LOGIN_GRACE_TICKS = 8;
 
 	private int lastLoginTick = -1;
+	private boolean changedDuringLogin;
 
-	private final int[] varbitsAchievementDiaries = {
+	private static final int[] DIARIES = {
 		Varbits.DIARY_ARDOUGNE_EASY, Varbits.DIARY_ARDOUGNE_MEDIUM, Varbits.DIARY_ARDOUGNE_HARD, Varbits.DIARY_ARDOUGNE_ELITE,
 		Varbits.DIARY_DESERT_EASY, Varbits.DIARY_DESERT_MEDIUM, Varbits.DIARY_DESERT_HARD, Varbits.DIARY_DESERT_ELITE,
 		Varbits.DIARY_FALADOR_EASY, Varbits.DIARY_FALADOR_MEDIUM, Varbits.DIARY_FALADOR_HARD, Varbits.DIARY_FALADOR_ELITE,
@@ -57,34 +52,47 @@ public class AchievementDiaries
 
 	private final Map<Integer, Integer> oldAchievementDiaries = new HashMap<>();
 
+	@Subscribe
 	public void onVarbitChanged(VarbitChanged event)
 	{
-		// As we can't listen to specific varbits, we get a tonne of events BEFORE the game has even set the player's
-		// diary varbits correctly, meaning it assumes every diary is on 0, then suddenly every diary that has been
-		// completed gets updated to the true value and tricks the plugin into thinking they only just finished it.
-		// To avoid this behaviour, we make sure the current tick count is sufficiently high that we've already passed
-		// the initial wave of varbit changes from logging in.
-		if (lastLoginTick == -1 || client.getTickCount() - lastLoginTick < 8)
+		// Login sends a burst of already completed diaries. Seed once when it settles.
+		if (lastLoginTick == -1 || client.getTickCount() - lastLoginTick < LOGIN_GRACE_TICKS)
 		{
-			return; // Ignoring varbit change as only just logged in
+			changedDuringLogin |= oldAchievementDiaries.containsKey(event.getVarbitId());
+			return;
+		}
+		if (oldAchievementDiaries.isEmpty())
+		{
+			setOldAchievementDiaries();
+			return;
 		}
 
-		// Apparently I can't check if it's a particular varbit using the names from Varbits enum, so this is the way
-		for (@Varbit int diary : varbitsAchievementDiaries)
+		if (changedDuringLogin)
 		{
-			int newValue = client.getVarbitValue(diary);
-			int previousValue = oldAchievementDiaries.getOrDefault(diary, -1);
-			oldAchievementDiaries.put(diary, newValue);
-			if (config.announceAchievementDiary() && previousValue != -1 && previousValue != newValue && isAchievementDiaryCompleted(diary, newValue))
+			// A scene reload can interrupt a session with an existing baseline.
+			changedDuringLogin = false;
+			for (int diary : DIARIES)
 			{
-				// value was not unknown (we know the previous value), value has changed, and value indicates diary is completed now
-				if (config.showChatMessages())
-				{
-					client.addChatMessage(ChatMessageType.PUBLICCHAT, ODABLOCK, "Achievement diary: completed.", null);
-				}
-				soundEngine.playClip(Sound.ACHIEVEMENT_DIARY, executor);
+				update(diary, client.getVarbitValue(diary));
 			}
+			return;
 		}
+		update(event.getVarbitId(), event.getValue());
+	}
+
+	private void update(int diary, int value)
+	{
+		Integer previous = oldAchievementDiaries.replace(diary, value);
+		if (previous == null || previous == value || !isAchievementDiaryCompleted(diary, value)
+			|| !config.announceAchievementDiary())
+		{
+			return;
+		}
+		if (config.showChatMessages())
+		{
+			client.addChatMessage(ChatMessageType.PUBLICCHAT, ODABLOCK, "Achievement diary: completed.", null);
+		}
+		soundEngine.play(Sound.ACHIEVEMENT_DIARY);
 	}
 
 	public void setLastLoginTick(int tick)
@@ -108,11 +116,12 @@ public class AchievementDiaries
 	public void clearOldAchievementDiaries()
 	{
 		oldAchievementDiaries.clear();
+		changedDuringLogin = false;
 	}
 
 	public void setOldAchievementDiaries()
 	{
-		for (@Varbit int diary : varbitsAchievementDiaries)
+		for (@Varbit int diary : DIARIES)
 		{
 			int value = client.getVarbitValue(diary);
 			oldAchievementDiaries.put(diary, value);

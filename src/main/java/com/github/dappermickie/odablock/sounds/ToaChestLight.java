@@ -3,17 +3,19 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.Player;
-import net.runelite.api.coords.WorldPoint;
-import net.runelite.api.events.GameTick;
-import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.WallObject;
+import net.runelite.api.coords.WorldPoint;
+import net.runelite.api.events.GameObjectSpawned;
+import net.runelite.api.events.GameStateChanged;
+import net.runelite.api.events.GameTick;
 import net.runelite.api.events.WallObjectSpawned;
+import net.runelite.api.gameval.VarbitID;
+import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
 public class ToaChestLight
@@ -27,16 +29,24 @@ public class ToaChestLight
 	@Inject
 	private SoundEngine soundEngine;
 
-	@Inject
-	private ScheduledExecutorService executor;
-
 	// Tomb template region, also identified by the ToA Plugin Hub plugin's RaidRoom.
 	private static final int LOOT_REGION = 14672;
-	private static final int VARBIT_ID_SARCOPHAGUS = 14373;
 	private static final int WALL_OBJECT_ID_SARCOPHAGUS = 46221;
 
 	private boolean rewardHandled;
 
+	// The sarcophagus spawns as the player starts looting the chest.
+	// Thank you https://github.com/LlemonDuck/tombs-of-amascut
+	@Subscribe
+	public void onGameObjectSpawned(GameObjectSpawned event)
+	{
+		if (event.getGameObject().getId() == 44934 && config.toaPurpleChestOpens())
+		{
+			soundEngine.play(Sound.TOA_CHEST_OPENS);
+		}
+	}
+
+	@Subscribe
 	public void onWallObjectSpawned(final WallObjectSpawned event)
 	{
 		final WallObject wallObject = event.getWallObject();
@@ -48,17 +58,17 @@ public class ToaChestLight
 		// Spawn events can repeat for the same chest or during scene rebuilds.
 		// Mark before queuing audio so only one random clip is requested per reward.
 		rewardHandled = true;
-		boolean purple = client.getVarbitValue(VARBIT_ID_SARCOPHAGUS) % 2 != 0;
+		boolean purple = client.getVarbitValue(VarbitID.TOA_VAULT_SARCOPHAGUS) % 2 != 0;
 		if (purple)
 		{
 			if (config.toaPurpleChest())
 			{
-				soundEngine.playClip(Sound.GETTING_PURPLE_1, executor);
+				soundEngine.play(Sound.GETTING_PURPLE);
 			}
 		}
 		else if (config.toaWhiteChest())
 		{
-			soundEngine.playClip(Sound.WHITE_LIGHT_AFTER_RAID, executor);
+			soundEngine.play(Sound.WHITE_LIGHT_AFTER_RAID);
 		}
 	}
 
