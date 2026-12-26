@@ -15,10 +15,11 @@ import net.runelite.api.ItemID;
 import net.runelite.api.events.VarbitChanged;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.game.ItemVariationMapping;
 
 @Singleton
-public final class DhAxe
+public final class DhAxe implements SoundAction
 {
 	private static final Set<Integer> AXES = Set.of(ItemID.DHAROKS_GREATAXE, ItemID.SOULREAPER_AXE);
 	private final TickCooldown cooldown = new TickCooldown(5);
@@ -32,6 +33,7 @@ public final class DhAxe
 	private int stance = -1;
 	private boolean weaponEquipped;
 
+	@Subscribe
 	public void onVarbitChanged(VarbitChanged event)
 	{
 		// Track the style even when disabled. Equipping another weapon can leave it unchanged.

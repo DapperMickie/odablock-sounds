@@ -9,10 +9,11 @@ import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.MenuOptionClicked;
+import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.util.Text;
 
 @Singleton
-public class ReportPlayer
+public class ReportPlayer implements SoundAction
 {
 	@Inject
 	private Client client;
@@ -29,6 +30,7 @@ public class ReportPlayer
 
 	private final TickCooldown cooldown = new TickCooldown(DUPLICATE_WINDOW_TICKS);
 
+	@Subscribe
 	public void onMenuOptionClicked(MenuOptionClicked menuOptionClicked)
 	{
 		if (isReportOption(menuOptionClicked.getMenuOption()) && config.sendReport())
@@ -37,6 +39,7 @@ public class ReportPlayer
 		}
 	}
 
+	@Subscribe(priority = 1)
 	public void onChatMessage(ChatMessage chatMessage)
 	{
 		if (chatMessage.getType() == ChatMessageType.GAMEMESSAGE && config.sendReport()

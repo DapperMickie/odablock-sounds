@@ -91,6 +91,7 @@ public class EmoteHandler
 		Emote.install(emotes);
 	}
 
+	@Subscribe(priority = 2)
 	public void onChatMessage(ChatMessage chatMessage)
 	{
 		if (!config.emotes())

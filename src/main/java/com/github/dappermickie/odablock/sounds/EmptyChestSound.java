@@ -12,10 +12,11 @@ import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.util.Text;
 
 @Singleton
-public class EmptyChestSound
+public class EmptyChestSound implements SoundAction
 {
 	private static final String[] BARROWS_BROTHER_PREFIXES = {
 		"ahrim",
@@ -38,6 +39,7 @@ public class EmptyChestSound
 	@Inject
 	private ClientThread clientThread;
 
+	@Subscribe
 	public void onWidgetLoaded(WidgetLoaded event)
 	{
 		if (!config.emptyChestSound())

@@ -17,7 +17,7 @@ import net.runelite.client.game.ItemStack;
 
 @Singleton
 @Slf4j
-public class ItemDrop
+public class ItemDrop implements SoundAction
 {
 	private static final int COINS = ItemID.COINS;
 

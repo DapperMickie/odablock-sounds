@@ -17,7 +17,7 @@ import net.runelite.client.eventbus.Subscribe;
 import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
 
 @Singleton
-public class KillingPlayer
+public class KillingPlayer implements SoundAction
 {
 	@Inject
 	private Client client;
@@ -31,6 +31,12 @@ public class KillingPlayer
 	private final String message = "Good shit ma brotha don't forget your key!";
 
 	private int lmsKills = 0;
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onGameMessage(this::onChatMessage);
+	}
 
 	public boolean onChatMessage(ChatMessage chatMessage, String standardized)
 	{

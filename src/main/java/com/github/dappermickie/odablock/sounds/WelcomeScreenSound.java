@@ -9,9 +9,10 @@ import net.runelite.api.Client;
 import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
-public class WelcomeScreenSound
+public class WelcomeScreenSound implements SoundAction
 {
 	private static final int WELCOME_SCREEN_GROUP_ID = InterfaceID.WelcomeScreen.TITLE >> 16;
 
@@ -27,6 +28,7 @@ public class WelcomeScreenSound
 	@Inject
 	private OdablockConfig config;
 
+	@Subscribe
 	public void onWidgetLoaded(WidgetLoaded event)
 	{
 		if (!config.welcomeScreen())

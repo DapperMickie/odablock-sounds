@@ -14,13 +14,18 @@ import net.runelite.api.Client;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.NpcSpawned;
 import net.runelite.api.gameval.NpcID;
+import net.runelite.api.widgets.Widget;
+import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
 @Slf4j
-public class RandomEventSpawned
+public class RandomEventSpawned implements SoundAction
 {
+	// Rune pouch, looting bag and chugging barrel have unrelated "Dismiss" options.
+	private static final Set<Integer> DISMISS_WIDGETS = Set.of(983062, 983048, 983103);
 	private static final int INTERACTION_CHECK_DELAY_TICKS = 3;
 
 	@Inject
@@ -68,6 +73,27 @@ public class RandomEventSpawned
 		NpcID.MACRO_COUNTCHECK_UNDERWATER
 	);
 	private final List<PendingRandomEventCheck> pendingChecks = new ArrayList<>();
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onSpawn(NpcSpawned.class, this::onNpcSpawned);
+		triggers.onTick(this::onGameTick);
+		triggers.onReset(this::reset);
+	}
+
+	@Subscribe
+	public void onMenuOptionClicked(MenuOptionClicked event)
+	{
+		if ("Dismiss".equals(event.getMenuOption()) && config.dismissRandomEvent())
+		{
+			Widget widget = event.getWidget();
+			if (widget == null || !DISMISS_WIDGETS.contains(widget.getId()))
+			{
+				soundEngine.play(Sound.DISMISSING_RANDOM_EVENT);
+			}
+		}
+	}
 
 	public void onNpcSpawned(NpcSpawned npcSpawned)
 	{

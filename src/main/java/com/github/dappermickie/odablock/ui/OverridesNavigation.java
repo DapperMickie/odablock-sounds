@@ -8,6 +8,10 @@ import java.awt.image.BufferedImage;
 import javax.inject.Inject;
 import javax.inject.Provider;
 import javax.inject.Singleton;
+import javax.swing.SwingUtilities;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.ProfileChanged;
 import net.runelite.client.ui.ClientToolbar;
 import net.runelite.client.ui.NavigationButton;
 
@@ -19,6 +23,22 @@ public final class OverridesNavigation
 	@Inject private Provider<SoundOverridesPanel> panel;
 	private NavigationButton button;
 	private SoundOverridesPanel activePanel;
+
+	@Subscribe(priority = -1)
+	public void onProfileChanged(ProfileChanged event)
+	{
+		// Invalidate the previous profile's selections before the sidebar reads the new ones.
+		SwingUtilities.invokeLater(this::profileChanged);
+	}
+
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (OdablockConfig.CONFIG_GROUP.equals(event.getGroup()) && "showSidebar".equals(event.getKey()))
+		{
+			SwingUtilities.invokeLater(this::refresh);
+		}
+	}
 
 	public void refresh()
 	{

@@ -18,7 +18,7 @@ import net.runelite.client.game.NpcUtil;
 import net.runelite.client.util.Text;
 
 @Singleton
-public final class KillingRat
+public final class KillingRat implements SoundAction
 {
 	private static final Set<String> RATS = Set.of(
 		"rat", "giant rat", "scurrius", "zombie rat", "brine rat", "hell-rat behemoth",
@@ -33,6 +33,12 @@ public final class KillingRat
 	private final TickCooldown cooldown = new TickCooldown(10);
 	private NPC target;
 	private int lastContact;
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onChat((event, text) -> onChatMessage(event));
+	}
 
 	boolean onChatMessage(ChatMessage event)
 	{

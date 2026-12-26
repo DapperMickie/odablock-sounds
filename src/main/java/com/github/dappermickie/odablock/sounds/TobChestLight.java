@@ -20,7 +20,7 @@ import net.runelite.client.eventbus.Subscribe;
 // Special thanks to https://github.com/Maurits825/tob-light-colors
 
 @Singleton
-public final class TobChestLight
+public final class TobChestLight implements SoundAction
 {
 	private static final int MY_PURPLE = 32993;
 	private static final int OTHER_PURPLE = 32991;
@@ -38,6 +38,14 @@ public final class TobChestLight
 	private int raidState;
 	private int playerCount;
 	private boolean countPlayers;
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onStart(this::startUp);
+		triggers.onSpawn(GameObjectSpawned.class, this::onGameObjectSpawned);
+		triggers.onTick(this::onGameTick);
+	}
 
 	public void startUp(GameState state)
 	{

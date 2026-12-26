@@ -20,7 +20,7 @@ import net.runelite.client.util.Text;
 import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
 
 @Singleton
-public final class SnowBalled
+public final class SnowBalled implements SoundAction
 {
 	private static final int SNOWBALL = 861;
 	private static final int COOLDOWN_TICKS = 50;

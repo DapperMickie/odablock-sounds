@@ -3,6 +3,8 @@ package com.github.dappermickie.odablock.notifications;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
+import com.github.dappermickie.odablock.sounds.SoundAction;
+import com.github.dappermickie.odablock.sounds.SoundTriggers;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
 import java.io.IOException;
@@ -26,7 +28,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 
 @Singleton
-public class NotificationManager {
+public class NotificationManager implements SoundAction {
 
 	private static final String NOTIFICATIONS_URL =
 		"https://raw.githubusercontent.com/LogicalSoIutions/odablock-sounds-live/refs/heads/main/custom_notifications.json";
@@ -61,6 +63,21 @@ public class NotificationManager {
 
 	@Inject
 	private ScheduledExecutorService executor;
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onStart(state -> startUp());
+		triggers.onStop(this::shutDown);
+		triggers.onLogout(this::resetStateForWorldHopOrLogin);
+		triggers.onTick(this::onGameTick);
+		triggers.onSetting(key -> {
+			if ("notification".equals(key))
+			{
+				resetStateForWorldHopOrLogin();
+			}
+		});
+	}
 
 	public void resetStateForWorldHopOrLogin() {
 		generation++;

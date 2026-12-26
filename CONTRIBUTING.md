@@ -13,24 +13,48 @@ TYPING_IN_BANKPIN("typingbankpin", "Bank Pin", "TypingInBankpin.wav", "TypingInB
 
 The downloader, picker and random selection all use this entry. Players who selected specific clips keep their selection. The new recording joins the default pool.
 
-## Add an action
+## Add a game action
 
-Start with the existing **Bank PIN** example. Follow `TYPING_IN_BANKPIN` from the catalog to `SoundEffectID.PIN_BEEP` in [SoundEffects.java](src/main/java/com/github/dappermickie/odablock/sounds/SoundEffects.java).
+Each action owns the events it listens to, its settings checks, any state it needs and the cue it plays. Put events that describe one outcome in the same class. For example, [PetAndCollectionLog](src/main/java/com/github/dappermickie/odablock/sounds/PetAndCollectionLog.java) chooses one cue when two messages describe a single pet.
 
-1. Add one enum entry with a unique, stable directory, a display name and one or more WAV filenames. The directory is the saved override key. Changing the display name keeps those settings intact.
-2. Add the user-facing switch to the relevant section of [OdablockConfig.java](src/main/java/com/github/dappermickie/odablock/OdablockConfig.java). Give it a unique `keyName` and choose a default.
-3. Match the event in the smallest applicable handler. Check the ID or message first, then the setting and any local-player, cooldown or location requirements. Call `soundEngine.play(Sound.YOUR_ACTION)`. Consume a RuneLite sound event only when the enabled cue replaces the original sound.
+1. Add a class in [sounds](src/main/java/com/github/dappermickie/odablock/sounds) that implements [SoundAction](src/main/java/com/github/dappermickie/odablock/sounds/SoundAction.java). Use RuneLite's `@Subscribe` for ordinary events. [Death](src/main/java/com/github/dappermickie/odablock/sounds/Death.java) is a complete example.
+2. Add the class once to [SoundActions.TYPES](src/main/java/com/github/dappermickie/odablock/sounds/SoundActions.java). The registry creates the action with Guice, binds its callbacks once and attaches or detaches its RuneLite listeners with the plugin. Leave `OdablockPlugin` alone.
+3. Reuse an existing cue or add a new entry in [Sound.java](src/main/java/com/github/dappermickie/odablock/Sound.java) with a stable, unique folder, picker name and WAV filenames. Add a switch to [OdablockConfig](src/main/java/com/github/dappermickie/odablock/OdablockConfig.java) if the action should have its own setting.
 
-| Trigger | Start here |
-| --- | --- |
-| Game effects, area sounds and combat animations | [SoundEffects](src/main/java/com/github/dappermickie/odablock/sounds/SoundEffects.java) |
-| Chat messages with ordered matching | [ChatSounds](src/main/java/com/github/dappermickie/odablock/sounds/ChatSounds.java) |
-| Menu clicks, widgets, deaths and player settings | [InteractionSounds](src/main/java/com/github/dappermickie/odablock/sounds/InteractionSounds.java) |
-| Stateful events, including raids and level changes | Existing handler in [sounds](src/main/java/com/github/dappermickie/odablock/sounds) |
+For example, the existing [Bank PIN action](src/main/java/com/github/dappermickie/odablock/sounds/BankPin.java) binds just one effect ID.
 
-A stateful feature with its own events can use a `@Singleton` listener with `@Subscribe` methods. Add it once to [OdablockPlugin.LISTENERS](src/main/java/com/github/dappermickie/odablock/OdablockPlugin.java). The plugin registers and unregisters the same instance. Use [GameSession](src/main/java/com/github/dappermickie/odablock/GameSession.java) for work that needs tick ordering or a reset at login, hop or shutdown.
+```java
+@Singleton
+public final class BankPin implements SoundAction
+{
+	@Inject private OdablockConfig config;
+	@Inject private SoundEngine engine;
 
-Only the playback service needs to know about file selection, volume or scheduling. Use `play(action, delay)` for a delayed cue. The music tab uses `playManagedClip(action)` for a track that can be stopped or replaced.
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onEffect(SoundEffectID.PIN_BEEP, event -> {
+			if (config.bankPin())
+			{
+				event.consume();
+				engine.play(Sound.TYPING_IN_BANKPIN);
+			}
+		});
+	}
+}
+```
+
+[SoundTriggers](src/main/java/com/github/dappermickie/odablock/sounds/SoundTriggers.java) covers events where actions share a rule. Use only the hooks the action needs.
+
+| Need | Hook | Example |
+| --- | --- | --- |
+| Replace one game sound | `onEffect` checks the ID first. Consume only when replacing the sound. | [RubyBoltProc](src/main/java/com/github/dappermickie/odablock/sounds/RubyBoltProc.java) |
+| Match text | `onChat` runs first, then `onGameMessage` for game and spam messages. Return true to stop matching. Rules run in registry order within each group. | [Trade](src/main/java/com/github/dappermickie/odablock/sounds/Trade.java) |
+| Handle an existing scene and live spawns once | `onSpawn` handles game objects, walls and NPCs. Use this hook alone for those events. | [ToaChestLight](src/main/java/com/github/dappermickie/odablock/sounds/ToaChestLight.java) |
+| Wait for a logged-in player | `onTick` runs only with a local player. | [CoxSounds](src/main/java/com/github/dappermickie/odablock/sounds/CoxSounds.java) |
+| Track state | `onStart`, `onLogin`, `onSetting` and `onStop` run on the client thread. `onReset` covers logout, hop and disable. `onLogout` also covers lost connections, but excludes disable. | [AchievementDiaries](src/main/java/com/github/dappermickie/odablock/sounds/AchievementDiaries.java) |
+
+Use `engine.play(action)` for normal cues, `engine.play(action, delay)` for delayed cues and `engine.playManagedClip(action)` for stoppable music. Playback handles the file choice, volume and scheduling.
 
 ## Check the change
 

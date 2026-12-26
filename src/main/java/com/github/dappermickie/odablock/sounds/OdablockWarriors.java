@@ -11,6 +11,7 @@ import javax.inject.Singleton;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.ScriptID;
+import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.WidgetLoaded;
@@ -19,10 +20,11 @@ import net.runelite.api.widgets.JavaScriptCallback;
 import net.runelite.api.widgets.Widget;
 import net.runelite.api.widgets.WidgetSizeMode;
 import net.runelite.api.widgets.WidgetType;
+import net.runelite.client.eventbus.Subscribe;
 
 /** Adds plugin music without changing any of the game's track widgets. */
 @Singleton
-public class OdablockWarriors
+public class OdablockWarriors implements SoundAction
 {
 	private static final int ROW_HEIGHT = 16;
 	private final Map<Sound, Widget> entries = new LinkedHashMap<>();
@@ -38,6 +40,24 @@ public class OdablockWarriors
 	private int originalScrollHeight;
 	private Sound playing;
 
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onSetting(this::onConfigChanged);
+		triggers.onTick(this::onGameTick);
+		triggers.onStop(this::shutDown);
+	}
+
+	@Subscribe
+	public void onGameStateChanged(GameStateChanged event)
+	{
+		if (event.getGameState() != GameState.LOGGED_IN && event.getGameState() != GameState.LOADING)
+		{
+			stop();
+		}
+	}
+
+	@Subscribe
 	public void onWidgetLoaded(WidgetLoaded event)
 	{
 		// The game populates the list after WidgetLoaded; the next tick adds our rows.
@@ -48,6 +68,7 @@ public class OdablockWarriors
 		}
 	}
 
+	@Subscribe
 	public void onMenuOptionClicked(MenuOptionClicked event)
 	{
 		if (event.getParam1() >>> 16 != InterfaceID.MUSIC)
@@ -83,6 +104,10 @@ public class OdablockWarriors
 
 	public void onConfigChanged(String key)
 	{
+		if ("announcementVolume".equals(key) && config.announcementVolume() <= 0)
+		{
+			stop();
+		}
 		if (!"warriors".equals(key) && !"terry".equals(key))
 		{
 			return;

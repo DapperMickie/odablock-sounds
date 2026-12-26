@@ -54,6 +54,10 @@ Once your files are in the `custom` folder, open the **Sound Overrides** panel i
 - **File not showing in the picker?** Confirm it's a valid `.wav` file and is inside the `custom` folder. Restart the client if needed.
 - **Want to reset everything?** Delete the `odablock-sounds` folder and reload your client. Back up your `custom` folder first; deleting it also deletes your own sounds. All defaults will re-download.
 
+### Pets and collection log entries
+
+**Received Pet** plays **New Pet** for most pets and **The Crane** for a Heron. When a pet also unlocks a collection slot, the pet cue wins. A pet message can wait one extra game tick for its matching item name. With pet sounds off, **New Collection Log Entry** still works for the unlock.
+
 ### Client disconnect sound
 
 **General > Client Disconnect** plays once when the game loses its server connection,

@@ -15,9 +15,10 @@ import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.WallObjectSpawned;
 import net.runelite.api.gameval.VarbitID;
+import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
-public class ToaChestLight
+public class ToaChestLight implements SoundAction
 {
 	@Inject
 	private Client client;
@@ -36,6 +37,15 @@ public class ToaChestLight
 
 	// The sarcophagus spawns as the player starts looting the chest.
 	// Thank you https://github.com/LlemonDuck/tombs-of-amascut
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onSpawn(GameObjectSpawned.class, this::onGameObjectSpawned);
+		triggers.onSpawn(WallObjectSpawned.class, this::onWallObjectSpawned);
+		triggers.onTick(this::onGameTick);
+		triggers.onStop(this::reset);
+	}
+
 	public void onGameObjectSpawned(GameObjectSpawned event)
 	{
 		if (event.getGameObject().getId() == 44934 && config.toaPurpleChestOpens())
@@ -79,6 +89,7 @@ public class ToaChestLight
 		}
 	}
 
+	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
 		if (event.getGameState() == GameState.LOGIN_SCREEN || event.getGameState() == GameState.HOPPING)

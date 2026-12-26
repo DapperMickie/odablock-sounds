@@ -3,11 +3,14 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
+import java.util.HashSet;
 import java.util.Set;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
+import net.runelite.api.EnumComposition;
+import net.runelite.api.EnumID;
 import net.runelite.api.GameState;
 import net.runelite.api.Varbits;
 import net.runelite.api.events.ChatMessage;
@@ -20,15 +23,15 @@ import net.runelite.client.chat.ChatMessageBuilder;
 import net.runelite.client.chat.ChatMessageManager;
 import net.runelite.client.chat.QueuedMessage;
 import net.runelite.client.eventbus.Subscribe;
-import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.game.ItemManager;
 import net.runelite.client.util.Text;
 
 import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
 
 @Singleton
-public final class PetAndCollectionLog
+public final class PetAndCollectionLog implements SoundAction
 {
-	private static final String COLLECTION_LOG_PREFIX = "New item added to your collection log:";
+	private static final String COLLECTION_LOG_PREFIX = "new item added to your collection log:";
 	private static final Set<String> PET_MESSAGES = Set.of(
 		"you have a funny feeling like you're being followed.",
 		"you feel something weird sneaking into your backpack.",
@@ -38,44 +41,100 @@ public final class PetAndCollectionLog
 	@Inject private Client client;
 	@Inject private OdablockConfig config;
 	@Inject private SoundEngine soundEngine;
+	@Inject private ItemManager items;
 	@Inject private ChatMessageManager chatMessageManager;
 	@Inject private ClientThread clientThread;
 
 	private int lastWarning = -1;
 	private boolean loggedIn;
-	private boolean pendingPet;
-	private String pendingItem;
+	private Set<String> petNames;
+	private boolean petMessage;
+	private Sound loggedPet;
+	private boolean ordinarySlot;
+	private Unpaired previous = Unpaired.NONE;
 
-	boolean onPetMessage(ChatMessage event, String standardized)
+	private enum Unpaired
 	{
-		if (event.getType() != ChatMessageType.GAMEMESSAGE || !PET_MESSAGES.contains(standardized)
-			|| !config.receivedPet())
+		NONE, PET_MESSAGE, PET_LOG
+	}
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onGameMessage(this::onGameMessage);
+		triggers.onTick(this::onGameTick);
+		triggers.onSetting(this::onConfigChanged);
+		triggers.onStop(this::reset);
+	}
+
+	boolean onGameMessage(ChatMessage event, String text)
+	{
+		if (PET_MESSAGES.contains(text) && config.receivedPet())
+		{
+			petMessage = true;
+			return true;
+		}
+		if (!text.startsWith(COLLECTION_LOG_PREFIX))
 		{
 			return false;
 		}
-		pendingPet = true;
-		return true;
-	}
 
-	boolean onCollectionMessage(ChatMessage event)
-	{
-		if (!event.getMessage().startsWith(COLLECTION_LOG_PREFIX))
+		String item = text.substring(COLLECTION_LOG_PREFIX.length()).trim();
+		if (config.receivedPet() && ("heron".equals(item) || isPet(item)))
 		{
-			return false;
+			loggedPet = "heron".equals(item) ? Sound.THE_CRANE : Sound.NEW_PET;
 		}
-		pendingItem = Text.removeTags(event.getMessage()).substring(COLLECTION_LOG_PREFIX.length()).trim();
+		else
+		{
+			ordinarySlot = true;
+		}
 		return true;
 	}
 
-	// Either message can arrive first. Resolve the pair once, after all chat events for the tick.
+	// RuneLite's pet enum uses item IDs. Resolve it only on the first relevant unlock.
+	private boolean isPet(String item)
+	{
+		if (petNames == null)
+		{
+			EnumComposition pets = client.getEnum(EnumID.PETS);
+			if (pets == null || pets.getIntVals() == null)
+			{
+				return false;
+			}
+			petNames = new HashSet<>();
+			for (int id : pets.getIntVals())
+			{
+				petNames.add(Text.standardize(items.getItemComposition(id).getName()));
+			}
+		}
+		return petNames.contains(item);
+	}
+
+	// A named pet is conclusive. Only an unnamed pet message waits one extra tick for its item.
 	public void onGameTick(GameTick event)
 	{
-		if (pendingPet)
+		boolean newMessage = petMessage && previous != Unpaired.PET_LOG;
+		boolean waiting = previous == Unpaired.PET_MESSAGE;
+		previous = Unpaired.NONE;
+		if (loggedPet != null)
 		{
-			boolean heron = "Heron".equals(pendingItem) && config.receivedPet();
-			soundEngine.play(heron ? Sound.THE_CRANE : Sound.NEW_PET);
+			soundEngine.play(loggedPet);
+			if (!petMessage && !waiting)
+			{
+				previous = Unpaired.PET_LOG;
+			}
 		}
-		else if (pendingItem != null && config.announceCollectionLog())
+		else if (waiting)
+		{
+			soundEngine.play(Sound.NEW_PET);
+		}
+		else if (newMessage)
+		{
+			previous = Unpaired.PET_MESSAGE;
+		}
+
+		// If item metadata is unavailable, the accompanying pet message still takes priority.
+		if (ordinarySlot && (petNames != null || (!newMessage && !waiting)) && config.announceCollectionLog())
 		{
 			if (config.showChatMessages())
 			{
@@ -83,38 +142,43 @@ public final class PetAndCollectionLog
 			}
 			soundEngine.play(Sound.COLLECTION_LOG_SLOT);
 		}
-		pendingPet = false;
-		pendingItem = null;
+		petMessage = false;
+		loggedPet = null;
+		ordinarySlot = false;
 	}
 
-	public void onConfigChanged(ConfigChanged event)
+	private void onConfigChanged(String key)
 	{
-		if ("announceCollectionLog".equals(event.getKey()))
+		if ("announceCollectionLog".equals(key))
 		{
 			clientThread.invokeLater(() -> checkNotifications(client.getVarbitValue(Varbits.COLLECTION_LOG_NOTIFICATION)));
 		}
 	}
 
+	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
 		GameState state = event.getGameState();
 		loggedIn = state == GameState.LOGGED_IN;
-		if (state == GameState.LOGIN_SCREEN || state == GameState.HOPPING || state == GameState.LOGGING_IN)
-		{
-			pendingItem = null;
-		}
 		if (state != GameState.LOGGED_IN && state != GameState.LOADING)
 		{
-			pendingPet = false;
+			clearReward();
 			lastWarning = client.getTickCount();
 		}
+	}
+
+	private void clearReward()
+	{
+		petMessage = false;
+		loggedPet = null;
+		ordinarySlot = false;
+		previous = Unpaired.NONE;
 	}
 
 	public void reset()
 	{
 		loggedIn = false;
-		pendingItem = null;
-		pendingPet = false;
+		clearReward();
 		lastWarning = -1;
 	}
 

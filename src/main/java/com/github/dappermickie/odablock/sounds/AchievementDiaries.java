@@ -9,6 +9,7 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
+import net.runelite.api.GameState;
 import net.runelite.api.Varbits;
 import net.runelite.api.annotations.Varbit;
 import net.runelite.api.events.VarbitChanged;
@@ -20,7 +21,7 @@ import static net.runelite.api.Varbits.DIARY_KARAMJA_HARD;
 import static net.runelite.api.Varbits.DIARY_KARAMJA_MEDIUM;
 
 @Singleton
-public class AchievementDiaries
+public class AchievementDiaries implements SoundAction
 {
 	@Inject
 	private Client client;
@@ -51,6 +52,20 @@ public class AchievementDiaries
 	};
 
 	private final Map<Integer, Integer> oldAchievementDiaries = new HashMap<>();
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onStart(state -> {
+			if (state == GameState.LOGGED_IN)
+			{
+				setOldAchievementDiaries();
+			}
+		});
+		triggers.onLogin(this::setLastLoginTick);
+		triggers.onLogout(() -> lastLoginTick = -1);
+		triggers.onReset(this::clearOldAchievementDiaries);
+	}
 
 	@Subscribe
 	public void onVarbitChanged(VarbitChanged event)
@@ -113,8 +128,9 @@ public class AchievementDiaries
 		}
 	}
 
-	public void clearOldAchievementDiaries()
+	private void clearOldAchievementDiaries()
 	{
+		lastLoginTick = -1;
 		oldAchievementDiaries.clear();
 		changedDuringLogin = false;
 	}

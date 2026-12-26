@@ -9,10 +9,11 @@ import net.runelite.api.Client;
 import net.runelite.api.events.WidgetLoaded;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.util.Text;
 
 @Singleton
-public class PkChest
+public class PkChest implements SoundAction
 {
 	@Inject
 	private Client client;
@@ -29,6 +30,7 @@ public class PkChest
 	private static final int GROUP_ID = 742;
 	private static final int CHILD_ID = 6;
 
+	@Subscribe
 	public void onWidgetLoaded(WidgetLoaded event)
 	{
 		if (event.getGroupId() == GROUP_ID)

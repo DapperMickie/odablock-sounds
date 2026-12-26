@@ -7,9 +7,10 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.GameState;
 import net.runelite.api.events.GameStateChanged;
+import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
-public class ClientDisconnectSound
+public class ClientDisconnectSound implements SoundAction
 {
 	private final OdablockConfig config;
 	private final SoundEngine soundEngine;
@@ -22,12 +23,19 @@ public class ClientDisconnectSound
 		this.soundEngine = soundEngine;
 	}
 
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onStart(this::reset);
+	}
+
 	public void reset(GameState initialState)
 	{
 		// Enabling the plugin during an existing outage must not replay it.
 		disconnectHandled = initialState == GameState.CONNECTION_LOST;
 	}
 
+	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
 		if (event.getGameState() == GameState.LOGGED_IN)

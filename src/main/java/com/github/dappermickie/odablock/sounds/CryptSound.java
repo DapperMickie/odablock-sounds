@@ -12,7 +12,7 @@ import net.runelite.api.events.ChatMessage;
 import net.runelite.client.callback.ClientThread;
 
 @Singleton
-public class CryptSound
+public class CryptSound implements SoundAction
 {
 	private static final String CRYPT_MESSAGE = "You've broken into a crypt!";
 
@@ -41,6 +41,12 @@ public class CryptSound
 
 	@Inject
 	private OdablockConfig config;
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onGameMessage((event, text) -> onChatMessage(event));
+	}
 
 	public boolean onChatMessage(ChatMessage chatMessage)
 	{

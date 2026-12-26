@@ -8,21 +8,25 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
 import javax.imageio.ImageIO;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
+import net.runelite.api.GameState;
 import net.runelite.api.Point;
+import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.widgets.Widget;
 import net.runelite.client.RuneLite;
+import net.runelite.client.eventbus.Subscribe;
 
 // Based on code/ideas from the VancedBarrows plugin
 // (https://github.com/codyduong/VancedBarrows)
 @Singleton
 @Slf4j
-public class CustomBarrowsFaces {
+public class CustomBarrowsFaces implements SoundAction {
 	private static final int IMAGE_SIZE_RESIZABLE = 256;
 	private static final int IMAGE_SIZE_FIXED = 192;
 	private static final float ALPHA_PEAK_RESIZABLE = 0.65f;
@@ -43,6 +47,30 @@ public class CustomBarrowsFaces {
 	private volatile BufferedImage dharokFaceImage;
 	private Widget hiddenFaceWidget;
 	private int animationTick = -1;
+
+	@Inject private ScheduledExecutorService executor;
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onTick(event -> onGameTick());
+		triggers.onStop(this::shutDown);
+		triggers.onSetting(key -> {
+			if (key.startsWith("customBarrows"))
+			{
+				executor.submit(this::reloadImages);
+			}
+		});
+	}
+
+	@Subscribe
+	public void onGameStateChanged(GameStateChanged event)
+	{
+		if (event.getGameState() != GameState.LOGGED_IN && event.getGameState() != GameState.LOADING)
+		{
+			resetAnimation();
+		}
+	}
 
 	public void reloadImages() {
 		randomFaceImages = Collections.emptyList();

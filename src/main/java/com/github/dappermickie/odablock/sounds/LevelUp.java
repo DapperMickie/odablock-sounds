@@ -17,7 +17,7 @@ import net.runelite.client.eventbus.Subscribe;
 import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
 
 @Singleton
-public class LevelUp
+public class LevelUp implements SoundAction
 {
 	@Inject
 	private Client client;
@@ -41,6 +41,13 @@ public class LevelUp
 	private final Map<Skill, Integer> oldExperience = new EnumMap<>(Skill.class);
 	private int oldTotalLevel = -1;
 	private int lastLoginTick = -1;
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onLogin(this::loggedIn);
+		triggers.onReset(this::clear);
+	}
 
 	@Subscribe
 	public void onStatChanged(StatChanged statChanged)
@@ -123,15 +130,16 @@ public class LevelUp
 		}
 	}
 
-	public void clear()
+	private void clear()
 	{
 		oldExperience.clear();
 		oldTotalLevel = -1;
 		lastLoginTick = -1;
 	}
 
-	public void setOldExperience()
+	private void loggedIn(int tick)
 	{
+		lastLoginTick = tick;
 		for (final Skill skill : Skill.values())
 		{
 			oldExperience.put(skill, client.getSkillExperience(skill));
@@ -139,10 +147,6 @@ public class LevelUp
 		oldTotalLevel = client.getTotalLevel();
 	}
 
-	public void setLastLoginTick(int tick)
-	{
-		lastLoginTick = tick;
-	}
 
 	private boolean isPvpArenaWorld()
 	{

@@ -14,7 +14,7 @@ import net.runelite.api.gameval.VarbitID;
 import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
-public final class CoxSounds
+public final class CoxSounds implements SoundAction
 {
 	@Inject private Client client;
 	@Inject private OdablockConfig config;
@@ -22,6 +22,14 @@ public final class CoxSounds
 
 	private boolean waitingForLight;
 	private boolean handled;
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onSpawn(GameObjectSpawned.class, this::onGameObjectSpawned);
+		triggers.onTick(this::onGameTick);
+		triggers.onReset(this::reset);
+	}
 
 	public void onGameObjectSpawned(GameObjectSpawned event)
 	{

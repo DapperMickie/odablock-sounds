@@ -1,39 +1,32 @@
 package com.github.dappermickie.odablock.sounds;
 
-import com.github.dappermickie.odablock.OdablockConfig;
+import com.github.dappermickie.odablock.PluginTestFixture;
 import com.github.dappermickie.odablock.Sound;
-import com.github.dappermickie.odablock.SoundEngine;
 import net.runelite.api.Actor;
-import net.runelite.api.Client;
+import net.runelite.api.GameState;
 import net.runelite.api.Player;
 import net.runelite.api.Skill;
 import net.runelite.api.events.AreaSoundEffectPlayed;
+import net.runelite.api.events.GameTick;
 import net.runelite.api.events.SoundEffectPlayed;
 import org.junit.Test;
 
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
-public class SoundEffectsTest
+public class SoundEffectsTest extends PluginTestFixture
 {
-	private final Client client = mock(Client.class);
-	private final Player local = mock(Player.class);
-	private final OdablockConfig config = mock(OdablockConfig.class);
-	private final SoundEngine engine = mock(SoundEngine.class);
-	private final SoundEffects effects = new SoundEffects(client, config, engine);
-
 	@Test
 	public void unmappedEffectsDoNotReadClientOrSettings()
 	{
 		assertFalse(consumed(42, local));
-		effects.onAreaSoundEffectPlayed(new AreaSoundEffectPlayed(local));
+		bus.post(new AreaSoundEffectPlayed(local));
 		verifyNoInteractions(config, client, engine);
 	}
 
 	@Test
 	public void disabledReplacementsLeaveNativeEffectsAlone()
 	{
-		when(client.getLocalPlayer()).thenReturn(local);
 		for (int id : new int[]{1041, 5829, 2911, 3892, 3869, 2537, 2681, 2672})
 		{
 			assertFalse("id " + id, consumed(id, local));
@@ -48,16 +41,15 @@ public class SoundEffectsTest
 		when(config.acbSpec()).thenReturn(true);
 		when(config.zebakRoar()).thenReturn(true);
 		when(config.bankPin()).thenReturn(true);
-		when(client.getLocalPlayer()).thenReturn(local);
 		Player other = mock(Player.class);
 		assertFalse(consumed(3892, other));
 		assertTrue(consumed(3892, local));
 		AreaSoundEffectPlayed area = new AreaSoundEffectPlayed(other);
 		area.setSoundId(3892);
-		effects.onAreaSoundEffectPlayed(area);
+		bus.post(area);
 		assertFalse(area.isConsumed());
 		when(config.ownPlayerOnly()).thenReturn(false);
-		effects.onAreaSoundEffectPlayed(area);
+		bus.post(area);
 		assertTrue(area.isConsumed());
 		verify(engine, times(2)).play(Sound.ACB_SPEC);
 
@@ -75,7 +67,6 @@ public class SoundEffectsTest
 	@Test
 	public void localSpecsPlayOnAnimationWithSeparateCooldowns()
 	{
-		when(client.getLocalPlayer()).thenReturn(local);
 		when(config.ownPlayerOnly()).thenReturn(true);
 		when(config.agsSpec()).thenReturn(true);
 		when(config.ddsSpec()).thenReturn(true);
@@ -86,7 +77,7 @@ public class SoundEffectsTest
 		verifyNoInteractions(engine);
 		for (int tick = 10; tick <= 16; tick++)
 		{
-			effects.onTick(tick, local);
+			tick(tick);
 		}
 		verify(engine, times(2)).play(Sound.AGS_SPEC);
 		verify(engine, times(3)).play(Sound.DDS_SPEC);
@@ -99,11 +90,10 @@ public class SoundEffectsTest
 	@Test
 	public void loginAndRedemptionProtectPrayerSoundAndPrayerCanRearm()
 	{
-		when(client.getLocalPlayer()).thenReturn(local);
 		when(client.getBoostedSkillLevel(Skill.PRAYER)).thenReturn(10);
 		when(config.prayerMessage()).thenReturn(true);
 		when(config.redemptionMessage()).thenReturn(true);
-		effects.setLoginTick(10);
+		changeState(GameState.LOGGED_IN);
 		when(client.getTickCount()).thenReturn(12);
 		assertFalse(consumed(2672, local));
 		when(client.getTickCount()).thenReturn(13);
@@ -112,27 +102,33 @@ public class SoundEffectsTest
 		assertTrue(consumed(2681, local));
 		when(local.hasSpotAnim(436)).thenReturn(true, false);
 		when(client.getBoostedSkillLevel(Skill.PRAYER)).thenReturn(0);
-		effects.onTick(13, local);
+		tick(13);
 		assertFalse(consumed(2672, local));
-		effects.onTick(19, local);
+		tick(19);
 		verify(engine).play(Sound.REDEMPTION_PROC);
 		verify(engine, never()).play(Sound.SMITED_NO_PRAYER);
 
 		when(client.getBoostedSkillLevel(Skill.PRAYER)).thenReturn(3, 0, 0, 2, 0);
 		for (int tick = 20; tick <= 24; tick++)
 		{
-			effects.onTick(tick, local);
+			tick(tick);
 		}
 		verify(engine, times(2)).play(Sound.SMITED_NO_PRAYER);
 		when(config.prayerMessage()).thenReturn(false);
 		assertFalse(consumed(2672, local));
 	}
 
+	private void tick(int number)
+	{
+		when(client.getTickCount()).thenReturn(number);
+		bus.post(new GameTick());
+	}
+
 	private boolean consumed(int id, Actor actor)
 	{
 		SoundEffectPlayed event = new SoundEffectPlayed(actor);
 		event.setSoundId(id);
-		effects.onSoundEffectPlayed(event);
+		bus.post(event);
 		return event.isConsumed();
 	}
 }

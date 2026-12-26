@@ -24,7 +24,7 @@ import net.runelite.client.callback.ClientThread;
 import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
-public class TfaChestLight
+public class TfaChestLight implements SoundAction
 {
 	// Loot room template region, also used by the TFA Plugin Hub plugin's RaidRoom.
 	private static final int LOOT_REGION = 16474;
@@ -48,6 +48,14 @@ public class TfaChestLight
 		this.config = config;
 		this.soundEngine = soundEngine;
 		this.clientThread = clientThread;
+	}
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onSpawn(NpcSpawned.class, this::onNpcSpawned);
+		triggers.onTick(this::onGameTick);
+		triggers.onStop(this::reset);
 	}
 
 	public void onGameTick(GameTick event)
@@ -241,6 +249,7 @@ public class TfaChestLight
 		}
 	}
 
+	@Subscribe
 	public void onGameStateChanged(GameStateChanged event)
 	{
 		switch (event.getGameState())

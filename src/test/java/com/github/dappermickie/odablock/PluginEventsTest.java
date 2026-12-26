@@ -1,14 +1,8 @@
 package com.github.dappermickie.odablock;
 
-import com.google.gson.Gson;
-import com.google.inject.Guice;
-import com.google.inject.Injector;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ScheduledExecutorService;
-import javax.swing.SwingUtilities;
 import net.runelite.api.ChatMessageType;
-import net.runelite.api.Client;
 import net.runelite.api.GameObject;
 import net.runelite.api.GameState;
 import net.runelite.api.InventoryID;
@@ -25,10 +19,8 @@ import net.runelite.api.Skill;
 import net.runelite.api.Varbits;
 import net.runelite.api.WallObject;
 import net.runelite.api.events.ActorDeath;
-import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.GameObjectDespawned;
 import net.runelite.api.events.GameObjectSpawned;
-import net.runelite.api.events.GameStateChanged;
 import net.runelite.api.events.GameTick;
 import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.NpcSpawned;
@@ -42,93 +34,19 @@ import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.gameval.NpcID;
 import net.runelite.api.gameval.SpotanimID;
 import net.runelite.api.widgets.Widget;
-import net.runelite.client.callback.ClientThread;
-import net.runelite.client.chat.ChatMessageManager;
-import net.runelite.client.config.ConfigManager;
 import net.runelite.client.eventbus.EventBus;
 import net.runelite.client.events.ConfigChanged;
 import net.runelite.client.events.NpcLootReceived;
 import net.runelite.client.events.PlayerLootReceived;
-import net.runelite.client.game.ChatIconManager;
-import net.runelite.client.game.ItemManager;
 import net.runelite.client.game.ItemStack;
-import net.runelite.client.game.NpcUtil;
-import net.runelite.client.ui.ClientToolbar;
-import net.runelite.client.ui.overlay.OverlayManager;
-import okhttp3.OkHttpClient;
-import org.junit.After;
-import org.junit.Before;
 import org.junit.Test;
 
 import static net.runelite.api.ChatMessageType.GAMEMESSAGE;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
-/** Start the real plugin with RuneLite's event bus, without an account, network or audio device. */
-public class PluginEventsTest
+public class PluginEventsTest extends PluginTestFixture
 {
-	private final EventBus bus = new EventBus(error -> { throw new AssertionError(error); });
-	private final Client client = mock(Client.class);
-	private final Player local = mock(Player.class);
-	private final OdablockConfig config = mock(OdablockConfig.class);
-	private final SoundEngine engine = mock(SoundEngine.class);
-	private final ItemManager items = mock(ItemManager.class);
-	private final ClientThread clientThread = mock(ClientThread.class);
-	private final TestPlugin plugin = new TestPlugin();
-
-	private static class TestPlugin extends OdablockPlugin
-	{
-		void install(Injector injector)
-		{
-			this.injector = injector;
-			injector.injectMembers(this);
-		}
-	}
-
-	@Before
-	public void start() throws Exception
-	{
-		when(client.getLocalPlayer()).thenReturn(local);
-		when(client.getGameState()).thenReturn(GameState.LOGGED_IN);
-		when(client.getTickCount()).thenReturn(10);
-		doAnswer(call -> {
-			call.<Runnable>getArgument(0).run();
-			return null;
-		}).when(clientThread).invoke(any(Runnable.class));
-		doAnswer(call -> {
-			call.<Runnable>getArgument(0).run();
-			return null;
-		}).when(clientThread).invokeLater(any(Runnable.class));
-		plugin.install(Guice.createInjector(binder -> {
-			binder.bind(Client.class).toInstance(client);
-			binder.bind(EventBus.class).toInstance(bus);
-			binder.bind(OdablockConfig.class).toInstance(config);
-			binder.bind(ClientThread.class).toProvider(() -> clientThread);
-			binder.bind(SoundEngine.class).toProvider(() -> engine);
-			binder.bind(ConfigManager.class).toProvider(() -> mock(ConfigManager.class));
-			binder.bind(OverlayManager.class).toProvider(() -> mock(OverlayManager.class));
-			binder.bind(ClientToolbar.class).toProvider(() -> mock(ClientToolbar.class));
-			binder.bind(ChatMessageManager.class).toProvider(() -> mock(ChatMessageManager.class));
-			binder.bind(ChatIconManager.class).toProvider(() -> mock(ChatIconManager.class));
-			binder.bind(ItemManager.class).toProvider(() -> items);
-			binder.bind(NpcUtil.class).toProvider(() -> mock(NpcUtil.class));
-			binder.bind(ScheduledExecutorService.class).toInstance(mock(ScheduledExecutorService.class));
-			binder.bind(OkHttpClient.class).toInstance(new OkHttpClient());
-			binder.bind(Gson.class).toInstance(new Gson());
-		}));
-		plugin.startUp();
-		bus.register(plugin);
-		// Finish the queued sidebar read before the test starts stubbing more config values.
-		SwingUtilities.invokeAndWait(() -> {});
-	}
-
-	@After
-	public void stop()
-	{
-		bus.unregister(plugin);
-		plugin.shutDown();
-	}
-
 	@Test
 	public void clientCanStartBeforeVarbitsAreAvailable()
 	{
@@ -212,27 +130,6 @@ public class PluginEventsTest
 		verify(engine).play(Sound.FREEZE);
 		verify(engine).play(Sound.PHOENIX_NECKLACE);
 		verify(client).addChatMessage(ChatMessageType.PUBLICCHAT, "Stella", "Who's a good doggy?", null);
-	}
-
-	@Test
-	public void heronSupersedesBothTheCollectionLogAndTheOrdinaryPet()
-	{
-		when(config.receivedPet()).thenReturn(true);
-		when(config.announceCollectionLog()).thenReturn(true);
-		chat(GAMEMESSAGE, "", "You have a funny feeling like you're being followed.");
-		chat(GAMEMESSAGE, "", "New item added to your collection log: <col=ff0000>Heron</col>");
-		bus.post(new GameTick());
-		bus.post(new GameTick());
-		verify(engine).play(Sound.THE_CRANE);
-		verify(engine, never()).play(Sound.NEW_PET);
-		verify(engine, never()).play(Sound.COLLECTION_LOG_SLOT);
-
-		chat(GAMEMESSAGE, "", "New item added to your collection log: Bones");
-		bus.post(new GameTick());
-		verify(engine).play(Sound.COLLECTION_LOG_SLOT);
-		chat(GAMEMESSAGE, "", "You feel something weird sneaking into your backpack.");
-		bus.post(new GameTick());
-		verify(engine).play(Sound.NEW_PET);
 	}
 
 	@Test
@@ -389,22 +286,6 @@ public class PluginEventsTest
 		bus.post(new GameTick());
 		theatreChest(33086, 32991);
 		verify(engine, never()).play(any());
-	}
-
-	@Test
-	public void petAndCollectionLogCanArriveInEitherOrderAndDoNotSurviveRestart()
-	{
-		when(config.receivedPet()).thenReturn(true);
-		when(config.announceCollectionLog()).thenReturn(true);
-		chat(GAMEMESSAGE, "", "New item added to your collection log: Heron");
-		chat(GAMEMESSAGE, "", "You have a funny feeling like you would have been followed...");
-		bus.post(new GameTick());
-		verify(engine).play(Sound.THE_CRANE);
-		chat(GAMEMESSAGE, "", "New item added to your collection log: Bones");
-		plugin.shutDown();
-		plugin.startUp();
-		bus.post(new GameTick());
-		verify(engine, never()).play(Sound.COLLECTION_LOG_SLOT);
 	}
 
 	@Test
@@ -567,18 +448,5 @@ public class PluginEventsTest
 		event.setGameObject(object);
 		target.post(event);
 		return object;
-	}
-
-	private void chat(ChatMessageType type, String sender, String message)
-	{
-		bus.post(new ChatMessage(null, type, sender, message, "", 0));
-	}
-
-	private void changeState(GameState state)
-	{
-		when(client.getGameState()).thenReturn(state);
-		GameStateChanged change = new GameStateChanged();
-		change.setGameState(state);
-		bus.post(change);
 	}
 }

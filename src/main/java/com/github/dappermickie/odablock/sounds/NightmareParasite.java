@@ -13,7 +13,7 @@ import net.runelite.api.gameval.SpotanimID;
 import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
-public class NightmareParasite
+public class NightmareParasite implements SoundAction
 {
 	@Inject
 	private Client client;

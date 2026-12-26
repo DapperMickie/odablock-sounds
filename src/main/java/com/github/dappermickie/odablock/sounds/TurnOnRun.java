@@ -10,11 +10,12 @@ import net.runelite.api.Client;
 import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.VarbitChanged;
 import net.runelite.api.gameval.VarPlayerID;
+import net.runelite.client.eventbus.Subscribe;
 
 import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
 
 @Singleton
-public final class TurnOnRun
+public final class TurnOnRun implements SoundAction
 {
 	@Inject private Client client;
 	@Inject private OdablockConfig config;
@@ -23,6 +24,7 @@ public final class TurnOnRun
 	private final TickCooldown cooldown = new TickCooldown(10);
 	private boolean running;
 
+	@Subscribe
 	public void onVarbitChanged(VarbitChanged event)
 	{
 		if (event.getVarbitId() == -1 && event.getVarpId() == VarPlayerID.OPTION_RUN)
@@ -31,6 +33,7 @@ public final class TurnOnRun
 		}
 	}
 
+	@Subscribe
 	public void onMenuOptionClicked(MenuOptionClicked event)
 	{
 		if (!running && "Toggle Run".equals(event.getMenuOption()) && config.turnOnRun()
