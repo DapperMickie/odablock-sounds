@@ -13,16 +13,16 @@ import java.util.Map;
 public final class SoundPools
 {
 	private static final Map<String, String> LEGACY_OVERRIDE_KEYS = buildLegacyKeys();
-	private static final Map<String, String> DISPLAY_NAMES = new LinkedHashMap<>();
+	private static final Map<String, Sound> ACTIONS = new LinkedHashMap<>();
 	private static final List<String> ALL_DIRECTORIES;
 
 	static
 	{
 		for (Sound sound : Sound.values())
 		{
-			DISPLAY_NAMES.put(sound.getDirectory(), sound.getDisplayName());
+			ACTIONS.put(sound.getDirectory(), sound);
 		}
-		List<String> directories = new ArrayList<>(DISPLAY_NAMES.keySet());
+		List<String> directories = new ArrayList<>(ACTIONS.keySet());
 		Collator collator = displayOrder();
 		directories.sort((left, right) -> collator.compare(getDisplayName(left), getDisplayName(right)));
 		ALL_DIRECTORIES = List.copyOf(directories);
@@ -39,7 +39,13 @@ public final class SoundPools
 
 	static boolean isKnown(String directory)
 	{
-		return DISPLAY_NAMES.containsKey(directory);
+		return ACTIONS.containsKey(directory);
+	}
+
+	static boolean isPublished(String directory, String fileName)
+	{
+		Sound action = ACTIONS.get(directory);
+		return action != null && action.getFileNames().contains(fileName);
 	}
 
 	static Collator displayOrder()
@@ -51,8 +57,8 @@ public final class SoundPools
 
 	public static String getDisplayName(String directory)
 	{
-		String label = DISPLAY_NAMES.get(directory);
-		return label == null ? SoundLabelNormalizer.normalize(directory) : label;
+		Sound action = ACTIONS.get(directory);
+		return action == null ? SoundLabelNormalizer.normalize(directory) : action.getDisplayName();
 	}
 
 	/**

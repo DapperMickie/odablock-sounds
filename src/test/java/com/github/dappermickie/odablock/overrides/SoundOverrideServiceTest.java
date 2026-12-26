@@ -31,6 +31,7 @@ public class SoundOverrideServiceTest
 
 	private final EventBus bus = new EventBus();
 	private final ConfigManager config = mock(ConfigManager.class);
+	private final ConfigProfile profile = mock(ConfigProfile.class);
 	private SoundOverrideService service;
 	private File defaultDeath;
 	private File custom;
@@ -43,6 +44,8 @@ public class SoundOverrideServiceTest
 		custom = new File(folder.newFolder("custom"), "custom.WAV");
 		assertTrue(defaultDeath.createNewFile());
 		assertTrue(custom.createNewFile());
+		when(profile.getId()).thenReturn(7L);
+		when(config.getProfile()).thenReturn(profile);
 		when(config.getConfiguration(CONFIG_GROUP, SOUND_OVERRIDE_POOLS_KEY)).thenAnswer(call -> json);
 		doAnswer(call -> {
 			json = call.getArgument(2);
@@ -144,9 +147,7 @@ public class SoundOverrideServiceTest
 	@Test
 	public void switchingProfilesDuringAFileScanCancelsReplaceAll()
 	{
-		ConfigProfile original = mock(ConfigProfile.class);
 		ConfigProfile other = mock(ConfigProfile.class);
-		when(config.getProfile()).thenReturn(original);
 		var apply = service.prepareImport("{}", true);
 		when(config.getProfile()).thenReturn(other);
 		json = "{\"quest\":[\"death/death.wav\"]}";
@@ -156,6 +157,56 @@ public class SoundOverrideServiceTest
 		assertThrows(IllegalStateException.class, apply::get);
 		assertEquals(Set.of("quest"), service.getOverrides().keySet());
 		verify(config, never()).setConfiguration(anyString(), anyString(), anyString());
+	}
+
+	@Test
+	public void switchingWhileTheImportIsSerializedCannotOverwriteAnotherProfile()
+	{
+		ConfigProfile other = mock(ConfigProfile.class);
+		Gson gson = spy(new Gson());
+		doAnswer(call -> {
+			when(config.getProfile()).thenReturn(other);
+			return "{}";
+		}).when(gson).toJson(anyMap());
+		var importing = new SoundOverrideService(config, gson, folder.getRoot());
+		var apply = importing.prepareImport("{}", true);
+		assertThrows(IllegalStateException.class, apply::get);
+		verify(config, never()).setConfiguration(anyString(), anyString(), anyString());
+	}
+
+	@Test
+	public void reloadingTheSameProfileDuringImportIsSafe()
+	{
+		var apply = service.prepareImport("{}", true);
+		ConfigProfile reloaded = mock(ConfigProfile.class);
+		when(reloaded.getId()).thenReturn(7L);
+		when(config.getProfile()).thenReturn(reloaded);
+		apply.get();
+		assertEquals("{}", json);
+	}
+
+	@Test
+	public void mergingDuringAPartialDownloadKeepsUnchangedAndPendingChoices() throws IOException
+	{
+		File pool = folder.newFolder("gettingpurple");
+		File first = new File(pool, "GettingPurple_r1.wav");
+		File second = new File(pool, "GettingPurple_r2.wav");
+		assertTrue(first.createNewFile());
+		service.refreshFiles();
+		json = "{\"toaPurpleChest\":[\"GettingPurple_r2.wav\"],\"death\":[\"custom/away.wav\"]}";
+		String pending = "gettingpurple/" + second.getName();
+		var result = service.prepareImport("{\"quest\":[\"" + pending + "\"]}", false).get();
+		assertEquals(0, result.getSkippedEntries());
+		assertTrue(json.contains("custom/away.wav"));
+		assertEquals(Set.of(pending), service.getOverrides().get("gettingpurple"));
+		assertEquals(first, service.choose(Sound.GETTING_PURPLE).get());
+
+		assertTrue(second.createNewFile());
+		assertTrue(new File(custom.getParentFile(), "away.wav").createNewFile());
+		service.refreshFiles();
+		assertEquals(second, service.choose(Sound.GETTING_PURPLE).get());
+		assertEquals(second, service.choose(Sound.QUEST).get());
+		assertEquals("away.wav", service.choose(Sound.DEATH).get().getName());
 	}
 
 	@Test
