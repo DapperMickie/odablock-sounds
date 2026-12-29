@@ -9,6 +9,7 @@ import java.awt.FlowLayout;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.datatransfer.DataFlavor;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -165,30 +166,37 @@ class ImportOverridesDialog extends JDialog
 			return;
 		}
 
-		try
-		{
-			SoundOverrideService.ImportResult result = replaceAllToggle.isSelected()
-				? soundOverrideService.replaceAllOverridesFromJson(json)
-				: soundOverrideService.importOverridesFromJson(json);
-
-			SwingUtilities.invokeLater(() -> {
-				if (onImportSucceeded != null)
+		var apply = soundOverrideService.prepareImport(json, replaceAllToggle.isSelected());
+		importButton.setEnabled(false);
+		CompletableFuture.runAsync(soundOverrideService::refreshFiles, SoundOverridesPanel.FILE_WORKER)
+			.whenCompleteAsync((ignored, failure) -> {
+				if (!isShowing())
 				{
-					onImportSucceeded.accept(buildSuccessSummary(result));
+					return; // Cancelled during the scan.
 				}
-				dispose();
-			});
-		}
-		catch (JsonSyntaxException exception)
-		{
-			log.debug("Invalid overrides JSON pasted", exception);
-			showError("Invalid JSON. Make sure you pasted an exported overrides payload.");
-		}
-		catch (Exception exception)
-		{
-			log.warn("Failed to import overrides", exception);
-			showError("Import failed: " + exception.getMessage());
-		}
+				importButton.setEnabled(true);
+				if (failure != null)
+				{
+					log.warn("Could not check sound files", failure);
+					showError("Could not check sound files.");
+					return;
+				}
+				try
+				{
+					SoundOverrideService.ImportResult result = apply.get();
+					onImportSucceeded.accept(buildSuccessSummary(result));
+					dispose();
+				}
+				catch (JsonSyntaxException exception)
+				{
+					showError("Invalid JSON. Make sure you pasted an exported overrides payload.");
+				}
+				catch (RuntimeException exception)
+				{
+					log.warn("Failed to import overrides", exception);
+					showError("Import failed: " + exception.getMessage());
+				}
+			}, SwingUtilities::invokeLater);
 	}
 
 	private void showError(String message)

@@ -3,9 +3,10 @@ package com.github.dappermickie.odablock.notifications;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
+import com.github.dappermickie.odablock.sounds.SoundAction;
+import com.github.dappermickie.odablock.sounds.SoundTriggers;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
-import net.runelite.api.GameState;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.Objects;
@@ -13,9 +14,9 @@ import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
+import net.runelite.api.GameState;
 import net.runelite.api.events.GameTick;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.ChatColorType;
@@ -26,9 +27,8 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 
-@Slf4j
 @Singleton
-public class NotificationManager {
+public class NotificationManager implements SoundAction {
 
 	private static final String NOTIFICATIONS_URL =
 		"https://raw.githubusercontent.com/LogicalSoIutions/odablock-sounds-live/refs/heads/main/custom_notifications.json";
@@ -63,6 +63,21 @@ public class NotificationManager {
 
 	@Inject
 	private ScheduledExecutorService executor;
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onStart(state -> startUp());
+		triggers.onStop(this::shutDown);
+		triggers.onLogout(this::resetStateForWorldHopOrLogin);
+		triggers.onTick(this::onGameTick);
+		triggers.onSetting(key -> {
+			if ("notification".equals(key))
+			{
+				resetStateForWorldHopOrLogin();
+			}
+		});
+	}
 
 	public void resetStateForWorldHopOrLogin() {
 		generation++;
@@ -138,7 +153,7 @@ public class NotificationManager {
 		sendMessage(notification);
 		if (config.notificationPlaySound())
 		{
-			soundEngine.playClip(Sound.ODAS_ALERT, executor);
+			soundEngine.play(Sound.ODAS_ALERT);
 		}
 	}
 

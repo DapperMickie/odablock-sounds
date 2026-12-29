@@ -9,21 +9,29 @@ import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.ScriptCallbackEvent;
 import net.runelite.api.events.VarbitChanged;
 import net.runelite.api.events.WidgetLoaded;
+import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
 @Slf4j
 public class DebugScripts
 {
-
 	@Inject
 	private Client client;
 
+	@Inject
+	private OdablockConfig config;
+
+	@Subscribe
 	public void onMenuOptionClicked(MenuOptionClicked menuOptionClicked)
 	{
+		if (!config.developerLogging())
+		{
+			return;
+		}
 		int currentTick = client.getTickCount();
 
 		// Thank you RuneWatch for groupId
-		int groupId = OdablockPlugin.TO_GROUP(menuOptionClicked.getParam1());
+		int groupId = menuOptionClicked.getParam1() >>> 16;
 		String option = menuOptionClicked.getMenuOption();
 		MenuAction action = menuOptionClicked.getMenuAction();
 
@@ -40,8 +48,13 @@ public class DebugScripts
 		log.info(builder.toString());
 	}
 
+	@Subscribe
 	public void onVarbitChanged(VarbitChanged varbitChanged)
 	{
+		if (!config.developerLogging())
+		{
+			return;
+		}
 		StringBuilder builder = new StringBuilder();
 		builder.append("BIT: ");
 		builder.append(varbitChanged.getVarbitId());
@@ -53,8 +66,13 @@ public class DebugScripts
 		log.info(builder.toString());
 	}
 
+	@Subscribe
 	public void onWidgetLoaded(WidgetLoaded event)
 	{
+		if (!config.developerLogging())
+		{
+			return;
+		}
 		StringBuilder builder = new StringBuilder();
 		builder.append("WIDGET GROUP ID: ");
 		builder.append(event.getGroupId());
@@ -63,8 +81,13 @@ public class DebugScripts
 		var widget = client.getWidget(event.getGroupId());
 	}
 
+	@Subscribe
 	public void onScriptCallbackEvent(ScriptCallbackEvent scriptCallbackEvent)
 	{
+		if (!config.developerLogging())
+		{
+			return;
+		}
 		String ename = scriptCallbackEvent.getEventName();
 		if (ename.equals("outerZoomLimit") ||
 			ename.equals("innerZoomLimit") ||

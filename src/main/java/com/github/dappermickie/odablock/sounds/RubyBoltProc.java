@@ -3,48 +3,35 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import com.github.dappermickie.odablock.SoundIds;
-import lombok.extern.slf4j.Slf4j;
+import javax.inject.Inject;
+import javax.inject.Singleton;
 import net.runelite.api.Client;
 import net.runelite.api.Player;
 import net.runelite.api.events.SoundEffectPlayed;
-
-import javax.inject.Inject;
-import javax.inject.Singleton;
-import java.util.concurrent.ScheduledExecutorService;
+import net.runelite.api.gameval.SoundEffectID;
 
 @Singleton
-@Slf4j
-public class RubyBoltProc
+public final class RubyBoltProc implements SoundAction
 {
+	@Inject private Client client;
+	@Inject private OdablockConfig config;
+	@Inject private SoundEngine engine;
 
-	@Inject
-	private Client client;
-
-	@Inject
-	private OdablockConfig config;
-
-	@Inject
-	private SoundEngine soundEngine;
-
-	@Inject
-	private ScheduledExecutorService executor;
-
-	public void onSoundEffectPlayed(SoundEffectPlayed event)
+	@Override
+	public void bind(SoundTriggers triggers)
 	{
-		if (!config.rubyBoltProc() || event.getSoundId() != SoundIds.RUBY_BOLT_PROC.Id)
-		{
-			return;
-		}
+		triggers.onEffect(SoundEffectID.BLOOD_SACRIFICE, this::onProc);
+	}
 
-		final Player local = client.getLocalPlayer();
-		if (local == null || (config.ownPlayerOnly()
-			&& event.getSource() != null && event.getSource() != local))
+	private void onProc(SoundEffectPlayed event)
+	{
+		// Non-positional procs have no source. Still require a logged-in player.
+		Player local = client.getLocalPlayer();
+		if (config.rubyBoltProc() && local != null
+			&& (!config.ownPlayerOnly() || event.getSource() == null || event.getSource() == local))
 		{
-			return;
+			event.consume();
+			engine.play(Sound.RUBY_PROC);
 		}
-
-		event.consume();
-		soundEngine.playClip(Sound.RUBY_PROC, executor);
 	}
 }

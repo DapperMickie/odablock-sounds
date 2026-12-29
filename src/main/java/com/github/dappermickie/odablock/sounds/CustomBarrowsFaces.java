@@ -1,58 +1,32 @@
 package com.github.dappermickie.odablock.sounds;
 
 import com.github.dappermickie.odablock.OdablockConfig;
-import lombok.extern.slf4j.Slf4j;
-import net.runelite.api.Client;
-import net.runelite.api.Constants;
-import net.runelite.api.GameObject;
-import net.runelite.api.Player;
-import net.runelite.api.Scene;
-import net.runelite.api.Tile;
-import net.runelite.api.Point;
-import net.runelite.api.coords.LocalPoint;
-import net.runelite.api.coords.WorldPoint;
-import net.runelite.api.widgets.Widget;
-import net.runelite.api.gameval.ObjectID;
-import net.runelite.client.RuneLite;
-import javax.imageio.ImageIO;
-import javax.inject.Inject;
-import javax.inject.Singleton;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
+import javax.imageio.ImageIO;
+import javax.inject.Inject;
+import javax.inject.Singleton;
+import lombok.extern.slf4j.Slf4j;
+import net.runelite.api.Client;
+import net.runelite.api.GameState;
+import net.runelite.api.Point;
+import net.runelite.api.events.GameStateChanged;
+import net.runelite.api.widgets.Widget;
+import net.runelite.client.RuneLite;
+import net.runelite.client.eventbus.Subscribe;
 
 // Based on code/ideas from the VancedBarrows plugin
 // (https://github.com/codyduong/VancedBarrows)
 @Singleton
 @Slf4j
-public class CustomBarrowsFaces {
-	public enum BarrowsBrothers {
-		AHRIM("Ahrim"),
-		DHAROK("Dharok"),
-		GUTHAN("Guthan"),
-		KARIL("Karil"),
-		TORAG("Torag"),
-		VERAC("Verac");
-
-		private final String name;
-
-		BarrowsBrothers(String name) {
-			this.name = name;
-		}
-
-		public String getName() {
-			return name;
-		}
-	}
-
-	private static final int CRYPT_REGION_ID = 14231;
-	private static final int CRYPT_OBJECT_SCAN_RADIUS = 20;
-
+public class CustomBarrowsFaces implements SoundAction {
 	private static final int IMAGE_SIZE_RESIZABLE = 256;
 	private static final int IMAGE_SIZE_FIXED = 192;
 	private static final float ALPHA_PEAK_RESIZABLE = 0.65f;
@@ -73,6 +47,30 @@ public class CustomBarrowsFaces {
 	private volatile BufferedImage dharokFaceImage;
 	private Widget hiddenFaceWidget;
 	private int animationTick = -1;
+
+	@Inject private ScheduledExecutorService executor;
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onTick(event -> onGameTick());
+		triggers.onStop(this::shutDown);
+		triggers.onSetting(key -> {
+			if (key.startsWith("customBarrows"))
+			{
+				executor.submit(this::reloadImages);
+			}
+		});
+	}
+
+	@Subscribe
+	public void onGameStateChanged(GameStateChanged event)
+	{
+		if (event.getGameState() != GameState.LOGGED_IN && event.getGameState() != GameState.LOADING)
+		{
+			resetAnimation();
+		}
+	}
 
 	public void reloadImages() {
 		randomFaceImages = Collections.emptyList();
@@ -128,11 +126,11 @@ public class CustomBarrowsFaces {
 
 		// If a jumpscare occurs (widget is not hidden) and we haven't started animating
 		if (!faceWidget.isHidden() && animationTick == -1) {
-			BarrowsBrothers brother = getBarrowsBrotherForCurrentLocation();
-			if (brother != null && isCustomFaceEnabledFor(brother)) {
+			BarrowsRoom brother = BarrowsRoom.forFace(client);
+			if (brother != null && brother.faceEnabled(config)) {
 				List<BufferedImage> images = randomFaceImages;
 				BufferedImage imgToRender = null;
-				if (brother == BarrowsBrothers.DHAROK) {
+				if (brother == BarrowsRoom.DHAROK) {
 					imgToRender = dharokFaceImage;
 				} else if (!images.isEmpty()) {
 					int idx = ThreadLocalRandom.current().nextInt(images.size());
@@ -200,119 +198,6 @@ public class CustomBarrowsFaces {
 		resetAnimation();
 		randomFaceImages = Collections.emptyList();
 		dharokFaceImage = null;
-	}
-
-	private boolean isCustomFaceEnabledFor(BarrowsBrothers brother) {
-		switch (brother) {
-			case AHRIM:
-				return config.customBarrowsAhrim();
-			case DHAROK:
-				return config.customBarrowsDharok();
-			case GUTHAN:
-				return config.customBarrowsGuthan();
-			case KARIL:
-				return config.customBarrowsKaril();
-			case TORAG:
-				return config.customBarrowsTorag();
-			case VERAC:
-				return config.customBarrowsVerac();
-			default:
-				return false;
-		}
-	}
-
-	private BarrowsBrothers getBarrowsBrotherForCurrentLocation() {
-		Player localPlayer = client.getLocalPlayer();
-		if (localPlayer == null) {
-			return null;
-		}
-
-		WorldPoint location = localPlayer.getWorldLocation();
-		int regionId = location.getRegionID();
-
-		if (regionId == CRYPT_REGION_ID) {
-			if (hasNearbyObject(ObjectID.BARROWS_STAIRS_AHRIM) || hasNearbyObject(ObjectID.BARROW_AHRIM_SARCOPHAGUS)) {
-				return BarrowsBrothers.AHRIM;
-			}
-			if (hasNearbyObject(ObjectID.BARROWS_STAIRS_DHAROK)
-					|| hasNearbyObject(ObjectID.BARROW_DHAROK_SARCOPHAGUS)) {
-				return BarrowsBrothers.DHAROK;
-			}
-			if (hasNearbyObject(ObjectID.BARROWS_STAIRS_GUTHAN)
-					|| hasNearbyObject(ObjectID.BARROW_GUTHAN_SARCOPHAGUS)) {
-				return BarrowsBrothers.GUTHAN;
-			}
-			if (hasNearbyObject(ObjectID.BARROWS_STAIRS_KARIL) || hasNearbyObject(ObjectID.BARROW_KARIL_SARCOPHAGUS)) {
-				return BarrowsBrothers.KARIL;
-			}
-			if (hasNearbyObject(ObjectID.BARROWS_STAIRS_TORAG) || hasNearbyObject(ObjectID.BARROW_TORAG_SARCOPHAGUS)) {
-				return BarrowsBrothers.TORAG;
-			}
-			if (hasNearbyObject(ObjectID.BARROWS_STAIRS_VERAC) || hasNearbyObject(ObjectID.BARROW_VERAC_SARCOPHAGUS)) {
-				return BarrowsBrothers.VERAC;
-			}
-
-			// Tunnels brother
-			int tunnelBrotherVal = client.getVarbitValue(457);
-			switch (tunnelBrotherVal) {
-				case 0:
-					return BarrowsBrothers.AHRIM;
-				case 1:
-					return BarrowsBrothers.DHAROK;
-				case 2:
-					return BarrowsBrothers.GUTHAN;
-				case 3:
-					return BarrowsBrothers.KARIL;
-				case 4:
-					return BarrowsBrothers.TORAG;
-				case 5:
-					return BarrowsBrothers.VERAC;
-			}
-		}
-
-		return null;
-	}
-
-	private boolean hasNearbyObject(int objectId) {
-		Player localPlayer = client.getLocalPlayer();
-		if (localPlayer == null) {
-			return false;
-		}
-
-		LocalPoint localPoint = localPlayer.getLocalLocation();
-		if (localPoint == null) {
-			return false;
-		}
-
-		Scene scene = client.getScene();
-		Tile[][][] tiles = scene.getTiles();
-		int plane = client.getPlane();
-		int baseX = localPoint.getSceneX();
-		int baseY = localPoint.getSceneY();
-
-		for (int dx = -CRYPT_OBJECT_SCAN_RADIUS; dx <= CRYPT_OBJECT_SCAN_RADIUS; dx++) {
-			for (int dy = -CRYPT_OBJECT_SCAN_RADIUS; dy <= CRYPT_OBJECT_SCAN_RADIUS; dy++) {
-				int sceneX = baseX + dx;
-				int sceneY = baseY + dy;
-
-				if (sceneX < 0 || sceneY < 0 || sceneX >= Constants.SCENE_SIZE || sceneY >= Constants.SCENE_SIZE) {
-					continue;
-				}
-
-				Tile tile = tiles[plane][sceneX][sceneY];
-				if (tile == null) {
-					continue;
-				}
-
-				for (GameObject gameObject : tile.getGameObjects()) {
-					if (gameObject != null && gameObject.getId() == objectId) {
-						return true;
-					}
-				}
-			}
-		}
-
-		return false;
 	}
 
 	private Point getRandomOnScreenLocation(int imageWidth, int imageHeight) {

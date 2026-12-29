@@ -54,6 +54,10 @@ Once your files are in the `custom` folder, open the **Sound Overrides** panel i
 - **File not showing in the picker?** Confirm it's a valid `.wav` file and is inside the `custom` folder. Restart the client if needed.
 - **Want to reset everything?** Delete the `odablock-sounds` folder and reload your client. Back up your `custom` folder first; deleting it also deletes your own sounds. All defaults will re-download.
 
+### Pets and collection log entries
+
+**Received Pet** plays **New Pet** for most pets and **The Crane** for a Heron. When a pet also unlocks a collection slot, the pet cue wins. A pet message can wait one extra game tick for its matching item name. With pet sounds off, **New Collection Log Entry** still works for the unlock.
+
 ### Client disconnect sound
 
 **General > Client Disconnect** plays once when the game loses its server connection,
@@ -99,10 +103,8 @@ We have implemented a few systems to support all of these features.
 
 #### Sound system
 
-First and foremost we have implemented a sound system that consists of a [sound engine](https://github.com/DapperMickie/odablock-sounds/blob/master/src/main/java/com/github/dappermickie/odablock/SoundEngine.java) and a [sound file manager](https://github.com/DapperMickie/odablock-sounds/blob/master/src/main/java/com/github/dappermickie/odablock/SoundFileManager.java) to play all the sounds.
-
-Sounds are downloaded to the local file system instead of being 'baked in' to the plugin build, allowing for further
-expansion in the future while also 'supporting' user-swapped sounds for pre-existing events/actions (please refer to the warning section of `Customising your sounds`).
+[Sound.java](src/main/java/com/github/dappermickie/odablock/Sound.java) lists the available actions, their picker labels and their recordings.
+The plugin downloads the recordings into your RuneLite folder. Each action plays a random file from its default pool or your [custom selection](#customizing-your-sounds).
 
 #### Snowball system
 
@@ -126,6 +128,8 @@ Because the OSRS team adds new player kill lines from time to time, we've chosen
 PulseAudio on Linux can just refuse to accept the audio formats used despite claiming to accept them.
 
 ## Development
+
+See [Adding a sound](CONTRIBUTING.md) to add a recording, wire up a new event or check an override.
 
 Use JDK 11 or newer with the checked-in Gradle 8.10 wrapper. Compilation targets Java 11.
 

@@ -3,24 +3,21 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import lombok.extern.slf4j.Slf4j;
+import java.util.EnumMap;
+import java.util.Map;
+import javax.inject.Inject;
+import javax.inject.Singleton;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.Experience;
 import net.runelite.api.Skill;
 import net.runelite.api.events.StatChanged;
-
-import javax.inject.Inject;
-import javax.inject.Singleton;
-import java.util.EnumMap;
-import java.util.Map;
-import java.util.concurrent.ScheduledExecutorService;
+import net.runelite.client.eventbus.Subscribe;
 
 import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
 
 @Singleton
-@Slf4j
-public class LevelUp
+public class LevelUp implements SoundAction
 {
 	@Inject
 	private Client client;
@@ -30,9 +27,6 @@ public class LevelUp
 
 	@Inject
 	private SoundEngine soundEngine;
-
-	@Inject
-	private ScheduledExecutorService executor;
 
 	private static final int MAX_TOTAL_LEVEL = 2376;
 
@@ -48,6 +42,14 @@ public class LevelUp
 	private int oldTotalLevel = -1;
 	private int lastLoginTick = -1;
 
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onLogin(this::loggedIn);
+		triggers.onReset(this::clear);
+	}
+
+	@Subscribe
 	public void onStatChanged(StatChanged statChanged)
 	{
 		final Skill skill = statChanged.getSkill();
@@ -109,11 +111,11 @@ public class LevelUp
 
 			if (announceMaxTotalLevel)
 			{
-				soundEngine.playClip(Sound.BIG_GAMON, executor);
+				soundEngine.play(Sound.BIG_GAMON);
 			}
 			else
 			{
-				soundEngine.playClip(Sound.REGULAR_GAMON, executor);
+				soundEngine.play(Sound.REGULAR_GAMON);
 			}
 			return;
 		}
@@ -124,19 +126,20 @@ public class LevelUp
 			{
 				client.addChatMessage(ChatMessageType.PUBLICCHAT, ODABLOCK, message, null);
 			}
-			soundEngine.playClip(Sound.LEVEL_UP, executor);
+			soundEngine.play(Sound.LEVEL_UP);
 		}
 	}
 
-	public void clear()
+	private void clear()
 	{
 		oldExperience.clear();
 		oldTotalLevel = -1;
 		lastLoginTick = -1;
 	}
 
-	public void setOldExperience()
+	private void loggedIn(int tick)
 	{
+		lastLoginTick = tick;
 		for (final Skill skill : Skill.values())
 		{
 			oldExperience.put(skill, client.getSkillExperience(skill));
@@ -144,10 +147,6 @@ public class LevelUp
 		oldTotalLevel = client.getTotalLevel();
 	}
 
-	public void setLastLoginTick(int tick)
-	{
-		lastLoginTick = tick;
-	}
 
 	private boolean isPvpArenaWorld()
 	{

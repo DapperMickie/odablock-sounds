@@ -10,6 +10,7 @@ import net.runelite.api.MenuEntry;
 import net.runelite.api.events.MenuOpened;
 import net.runelite.api.gameval.InterfaceID;
 import net.runelite.api.widgets.Widget;
+import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.util.LinkBrowser;
 import net.runelite.client.util.Text;
 
@@ -21,6 +22,7 @@ public class ChatRightClickManager
 	@Inject
 	private Client client;
 
+	@Subscribe
 	public void onMenuOpened(MenuOpened event)
 	{
 		for (MenuEntry entry : event.getMenuEntries())

@@ -11,7 +11,7 @@ import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.HashMap;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -19,535 +19,366 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Supplier;
 import javax.inject.Inject;
 import javax.inject.Singleton;
+import lombok.Value;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.config.ConfigManager;
+import net.runelite.client.eventbus.Subscribe;
+import net.runelite.client.events.ConfigChanged;
+import net.runelite.client.events.ProfileChanged;
 
 @Singleton
 @Slf4j
 public class SoundOverrideService
 {
-	private static final Type RAW_OVERRIDES_TYPE = new TypeToken<Map<String, List<String>>>()
-	{
-	}.getType();
+	private static final Type POOLS_TYPE = new TypeToken<Map<String, List<String>>>() {}.getType();
+
+	private final ConfigManager configManager;
+	private final Gson gson;
+	private final File root;
+	private final Object scanLock = new Object();
+	private volatile SoundLibrary library = SoundLibrary.EMPTY;
+	private volatile Snapshot cached;
 
 	@Inject
-	private ConfigManager configManager;
-
-	@Inject
-	private Gson gson;
-
-	public synchronized Optional<File> getRandomOverrideFile(final String poolDirectory)
+	public SoundOverrideService(ConfigManager configManager, Gson gson)
 	{
-		final Set<String> selectedKeys = getOverrideFileNames(poolDirectory);
-		if (selectedKeys.isEmpty())
+		this(configManager, gson, SoundFileManager.getDownloadDirectory());
+	}
+
+	SoundOverrideService(ConfigManager configManager, Gson gson, File root)
+	{
+		this.configManager = configManager;
+		this.gson = gson;
+		this.root = root;
+	}
+
+	public boolean hasIndex()
+	{
+		return library != SoundLibrary.EMPTY;
+	}
+
+	/** Called on a worker. Playback can keep using the previous complete index during a scan. */
+	public void refreshFiles()
+	{
+		synchronized (scanLock)
+		{
+			SoundLibrary next = new SoundLibrary(root);
+			synchronized (this)
+			{
+				library = next;
+				cached = null;
+			}
+		}
+	}
+
+	public Optional<File> choose(Sound action)
+	{
+		// A cue can arrive before the first startup download finishes (including offline).
+		if (!hasIndex())
+		{
+			refreshFiles();
+		}
+		Snapshot snapshot = current();
+		// The old cache retried empty directories. Only probe those, and only on a worker.
+		for (String directory : snapshot.missing.getOrDefault(action, Set.of()))
+		{
+			if (!SoundLibrary.readFiles(root, directory).isEmpty())
+			{
+				refreshFiles();
+				snapshot = current();
+				break;
+			}
+		}
+		List<File> choices = snapshot.choices.get(action);
+		if (choices.isEmpty())
 		{
 			return Optional.empty();
 		}
-
-		List<File> validOverrideFiles = new ArrayList<>();
-		for (String storageKey : selectedKeys)
-		{
-			File resolved = resolveStorageKey(storageKey, poolDirectory);
-			if (resolved != null)
-			{
-				validOverrideFiles.add(resolved);
-			}
-		}
-		if (validOverrideFiles.isEmpty())
-		{
-			return Optional.empty();
-		}
-
-		int selectedIndex = ThreadLocalRandom.current().nextInt(validOverrideFiles.size());
-		return Optional.of(validOverrideFiles.get(selectedIndex));
+		return Optional.of(choices.get(ThreadLocalRandom.current().nextInt(choices.size())));
 	}
 
-	public synchronized Set<String> getOverrideFileNames(final String poolDirectory)
+	public Map<String, Set<String>> getOverrides()
 	{
-		Map<String, LinkedHashSet<String>> overridePools = loadOverridePools();
-		LinkedHashSet<String> rawValues = overridePools.getOrDefault(poolDirectory, new LinkedHashSet<>());
-		LinkedHashSet<String> sanitized = sanitizeStorageKeys(
-			poolDirectory,
-			rawValues,
-			false,
-			new HashMap<>()
-		);
-
-		boolean changed = !sanitized.equals(rawValues);
-		if (sanitized.isEmpty())
-		{
-			changed = overridePools.remove(poolDirectory) != null || changed;
-		}
-		else
-		{
-			overridePools.put(poolDirectory, sanitized);
-		}
-
-		if (changed)
-		{
-			writeOverridePools(overridePools);
-		}
-
-		return Collections.unmodifiableSet(sanitized);
+		return current().keys;
 	}
 
-	public synchronized void setOverrideFileNames(final String poolDirectory, final Collection<String> storageKeys)
+	public Set<String> getDefaultStorageKeys(String directory)
 	{
-		Map<String, LinkedHashSet<String>> overridePools = loadOverridePools();
-		LinkedHashSet<String> sanitized = sanitizeStorageKeys(
-			poolDirectory,
-			storageKeys,
-			false,
-			new HashMap<>()
-		);
-
-		if (sanitized.isEmpty() || sanitized.equals(getDefaultStorageKeys(poolDirectory, false)))
-		{
-			overridePools.remove(poolDirectory);
-		}
-		else
-		{
-			overridePools.put(poolDirectory, sanitized);
-		}
-		writeOverridePools(overridePools);
+		return defaults(current().files, directory);
 	}
 
-	public synchronized void sanitizePersistedOverrides(final boolean refreshCache)
+	private static Set<String> defaults(SoundLibrary files, String directory)
 	{
-		Map<String, LinkedHashSet<String>> overridePools = loadOverridePools();
-		Map<String, LinkedHashSet<String>> sanitizedPools = new LinkedHashMap<>();
-		Map<String, Boolean> directoryHasFilesCache = new HashMap<>();
-		Set<String> knownPools = new LinkedHashSet<>(SoundPools.allDirectories());
-		boolean changed = false;
-
-		for (Map.Entry<String, LinkedHashSet<String>> entry : overridePools.entrySet())
+		Set<String> keys = new LinkedHashSet<>();
+		for (File file : files.files(directory))
 		{
-			String poolDirectory = SoundPools.normalizePoolKey(entry.getKey());
-			if (!knownPools.contains(poolDirectory))
-			{
-				changed = true;
-				continue;
-			}
-
-			LinkedHashSet<String> sanitized = sanitizeStorageKeys(
-				poolDirectory,
-				entry.getValue(),
-				refreshCache,
-				directoryHasFilesCache
-			);
-
-			if (sanitized.isEmpty())
-			{
-				changed = true;
-				continue;
-			}
-
-			sanitizedPools.put(poolDirectory, sanitized);
-			if (!poolDirectory.equals(entry.getKey()) || !sanitized.equals(entry.getValue()))
-			{
-				changed = true;
-			}
-		}
-
-		if (changed)
-		{
-			writeOverridePools(sanitizedPools);
-		}
-	}
-
-	public synchronized void clearOverrideFileNames(final String poolDirectory)
-	{
-		Map<String, LinkedHashSet<String>> overridePools = loadOverridePools();
-		overridePools.remove(poolDirectory);
-		writeOverridePools(overridePools);
-	}
-
-	public synchronized void clearAllOverrides()
-	{
-		writeOverridePools(new LinkedHashMap<>());
-	}
-
-	public synchronized String exportOverridesAsJson()
-	{
-		Map<String, LinkedHashSet<String>> pools = loadOverridePools();
-		Map<String, List<String>> export = new LinkedHashMap<>();
-		for (Map.Entry<String, LinkedHashSet<String>> entry : pools.entrySet())
-		{
-			if (entry.getValue() == null || entry.getValue().isEmpty())
-			{
-				continue;
-			}
-			export.put(entry.getKey(), new ArrayList<>(entry.getValue()));
-		}
-		return gson.toJson(export);
-	}
-
-	public synchronized ImportResult importOverridesFromJson(final String json) throws JsonSyntaxException
-	{
-		Map<String, List<String>> incoming = parseOverrideJson(json);
-		return applyImportedOverrides(incoming, false);
-	}
-
-	public synchronized ImportResult replaceAllOverridesFromJson(final String json) throws JsonSyntaxException
-	{
-		Map<String, List<String>> incoming = parseOverrideJson(json);
-		return applyImportedOverrides(incoming, true);
-	}
-
-	private ImportResult applyImportedOverrides(final Map<String, List<String>> incoming, final boolean replaceAll)
-	{
-		Map<String, LinkedHashSet<String>> currentPools = replaceAll ? new LinkedHashMap<>() : loadOverridePools();
-		int importedActions = 0;
-		int skippedEntries = 0;
-		int skippedActions = 0;
-
-		for (Map.Entry<String, List<String>> entry : incoming.entrySet())
-		{
-			String poolDirectory = SoundPools.normalizePoolKey(entry.getKey());
-			if (!SoundPools.allDirectories().contains(poolDirectory))
-			{
-				skippedActions++;
-				continue;
-			}
-
-			List<String> rawValues = entry.getValue();
-			if (rawValues != null)
-			{
-				for (String value : rawValues)
-				{
-					if (value == null || value.trim().isEmpty())
-					{
-						skippedEntries++;
-					}
-				}
-			}
-			LinkedHashSet<String> sanitized = sanitizeStorageKeys(
-				poolDirectory,
-				rawValues,
-				true,
-				new HashMap<>()
-			);
-
-			if (sanitized.isEmpty())
-			{
-				currentPools.remove(poolDirectory);
-			}
-			else
-			{
-				currentPools.put(poolDirectory, sanitized);
-			}
-			importedActions++;
-		}
-
-		writeOverridePools(currentPools);
-		return new ImportResult(importedActions, skippedActions, skippedEntries);
-	}
-
-	private Map<String, List<String>> parseOverrideJson(final String json) throws JsonSyntaxException
-	{
-		if (json == null || json.trim().isEmpty())
-		{
-			throw new JsonSyntaxException("Override JSON is empty.");
-		}
-
-		Map<String, List<String>> incoming = gson.fromJson(json, RAW_OVERRIDES_TYPE);
-		if (incoming == null)
-		{
-			throw new JsonSyntaxException("Override JSON did not parse to an object.");
-		}
-		return incoming;
-	}
-
-	public static final class ImportResult
-	{
-		private final int importedActions;
-		private final int skippedActions;
-		private final int skippedEntries;
-
-		public ImportResult(int importedActions, int skippedActions, int skippedEntries)
-		{
-			this.importedActions = importedActions;
-			this.skippedActions = skippedActions;
-			this.skippedEntries = skippedEntries;
-		}
-
-		public int getImportedActions()
-		{
-			return importedActions;
-		}
-
-		public int getSkippedActions()
-		{
-			return skippedActions;
-		}
-
-		public int getSkippedEntries()
-		{
-			return skippedEntries;
-		}
-	}
-
-	public synchronized Set<String> getDefaultStorageKeys(final String poolDirectory, final boolean refreshCache)
-	{
-		List<File> defaultFiles = SoundFileManager.listFilesInDirectory(poolDirectory, refreshCache);
-		LinkedHashSet<String> keys = new LinkedHashSet<>();
-		for (File file : defaultFiles)
-		{
-			keys.add(poolDirectory + "/" + file.getName());
+			keys.add(directory + "/" + file.getName());
 		}
 		return keys;
 	}
 
-	public synchronized List<SoundOverrideOption> getAllSoundOptions(final String poolDirectory, final boolean refreshCache)
+	public List<SoundOverrideOption> getAllSoundOptions(String directory)
 	{
-		Set<String> uniqueDirectories = new TreeSet<>();
-		for (Sound sound : Sound.values())
+		return current().files.optionsFor(directory);
+	}
+
+	public synchronized void setOverrideFileNames(String directory, Collection<String> keys)
+	{
+		if (!SoundPools.isKnown(directory))
 		{
-			uniqueDirectories.add(sound.getDirectory());
+			return;
 		}
-		uniqueDirectories.add(SoundFileManager.CUSTOM_DIRECTORY);
-
-		List<SoundOverrideOption> options = new ArrayList<>();
-
-		for (String directory : uniqueDirectories)
+		long target = profileId();
+		Set<String> selected = sanitize(library, directory, keys);
+		if (selected.equals(defaults(library, directory)))
 		{
-			List<File> filesInDir = SoundFileManager.listFilesInDirectory(directory, refreshCache);
-			if (filesInDir.isEmpty())
+			selected.clear();
+		}
+		save(target, Map.of(directory, selected), false);
+	}
+
+	public void clearOverrideFileNames(String directory)
+	{
+		setOverrideFileNames(directory, List.of());
+	}
+
+	public String exportOverridesAsJson()
+	{
+		return gson.toJson(getOverrides());
+	}
+
+	/** Bind the import to the profile active at the click, before the asynchronous file scan. */
+	public Supplier<ImportResult> prepareImport(String json, boolean replaceAll)
+	{
+		long target = profileId();
+		return () -> importOverrides(target, json, replaceAll);
+	}
+
+	private synchronized ImportResult importOverrides(long target, String json, boolean replaceAll)
+	{
+		Map<String, List<String>> incoming = gson.fromJson(json, POOLS_TYPE);
+		if (incoming == null)
+		{
+			throw new JsonSyntaxException("Expected an object containing sound overrides.");
+		}
+
+		Map<String, Set<String>> changes = new LinkedHashMap<>();
+		int imported = 0;
+		int skipped = 0;
+		int skippedEntries = 0;
+		for (Map.Entry<String, List<String>> entry : incoming.entrySet())
+		{
+			String directory = SoundPools.normalizePoolKey(entry.getKey());
+			if (!SoundPools.isKnown(directory))
 			{
+				skipped++;
 				continue;
 			}
-
-			Map<String, List<File>> filesByLabel = new LinkedHashMap<>();
-			for (File file : filesInDir)
+			List<String> values = entry.getValue();
+			Set<String> keys = sanitize(library, directory, values);
+			if (values != null)
 			{
-				String normalized = SoundLabelNormalizer.normalize(file.getName());
-				filesByLabel.computeIfAbsent(normalized, ignored -> new ArrayList<>()).add(file);
+				skippedEntries += values.size() - keys.size();
 			}
-
-			boolean isDefaultDir = directory.equals(poolDirectory);
-
-			for (Map.Entry<String, List<File>> entry : filesByLabel.entrySet())
-			{
-				String normalizedLabel = entry.getKey();
-				List<File> files = entry.getValue();
-				boolean hasDuplicates = files.size() > 1;
-				files.sort((left, right) -> left.getName().toLowerCase(Locale.ENGLISH)
-					.compareTo(right.getName().toLowerCase(Locale.ENGLISH)));
-
-				for (File file : files)
-				{
-					String displayLabel = hasDuplicates
-						? normalizedLabel + " (" + file.getName() + ")"
-						: normalizedLabel;
-					options.add(new SoundOverrideOption(
-						directory,
-						file.getName(),
-						displayLabel,
-						file,
-						isDefaultDir
-					));
-				}
-			}
+			changes.put(directory, keys);
+			imported++;
 		}
+		save(target, changes, replaceAll);
+		return new ImportResult(imported, skipped, skippedEntries);
+	}
 
-		options.sort((left, right) -> {
-			if (left.isDefaultForAction() != right.isDefaultForAction())
+	private long profileId()
+	{
+		synchronized (configManager)
+		{
+			return configManager.getProfile().getId();
+		}
+	}
+
+	private void save(long target, Map<String, Set<String>> changes, boolean replaceAll)
+	{
+		// A partial scan cannot tell us which other saved choices should be deleted.
+		Map<String, List<String>> stored = replaceAll ? new LinkedHashMap<>() : readStored();
+		stored.keySet().removeIf(key -> changes.containsKey(SoundPools.normalizePoolKey(key)));
+		changes.forEach((directory, keys) -> {
+			if (!keys.isEmpty())
 			{
-				return left.isDefaultForAction() ? -1 : 1;
+				stored.put(directory, List.copyOf(keys));
 			}
-			return SoundPools.compareDisplayLabels(
-				left.getDisplayLabel(),
-				right.getDisplayLabel()
-			);
 		});
-		return options;
-	}
-
-	private File resolveStorageKey(String storageKey, String poolDirectory)
-	{
-		StorageKeyParts keyParts = parseStorageKey(storageKey, poolDirectory);
-		if (keyParts == null)
+		String json = gson.toJson(stored);
+		// ConfigManager.switchProfile swaps the profile and its data under this monitor.
+		synchronized (configManager)
 		{
-			return null;
-		}
-		return SoundFileManager.lookupFile(keyParts.directory, keyParts.fileName);
-	}
-
-	private String promoteLegacyKey(String storageKey, String poolDirectory)
-	{
-		if (storageKey == null || storageKey.isEmpty() || storageKey.contains("/"))
-		{
-			return storageKey;
-		}
-		return poolDirectory + "/" + storageKey;
-	}
-
-	private Map<String, LinkedHashSet<String>> loadOverridePools()
-	{
-		String rawOverrideJson = configManager.getConfiguration(OdablockConfig.CONFIG_GROUP, OdablockConfig.SOUND_OVERRIDE_POOLS_KEY);
-		if (rawOverrideJson == null || rawOverrideJson.trim().isEmpty())
-		{
-			return new LinkedHashMap<>();
-		}
-
-		try
-		{
-			Map<String, List<String>> rawPools = gson.fromJson(rawOverrideJson, RAW_OVERRIDES_TYPE);
-			if (rawPools == null || rawPools.isEmpty())
+			if (configManager.getProfile().getId() != target)
 			{
-				return new LinkedHashMap<>();
+				throw new IllegalStateException("Profile changed. Check the active profile and try again.");
 			}
+			configManager.setConfiguration(OdablockConfig.CONFIG_GROUP, OdablockConfig.SOUND_OVERRIDE_POOLS_KEY, json);
+		}
+		invalidate();
+	}
 
-			Map<String, LinkedHashSet<String>> parsedPools = new LinkedHashMap<>();
-			Map<String, Boolean> directoryHasFilesCache = new HashMap<>();
-			Set<String> knownPools = new LinkedHashSet<>(SoundPools.allDirectories());
-			for (Map.Entry<String, List<String>> entry : rawPools.entrySet())
+	@Subscribe
+	public void onConfigChanged(ConfigChanged event)
+	{
+		if (OdablockConfig.CONFIG_GROUP.equals(event.getGroup())
+			&& OdablockConfig.SOUND_OVERRIDE_POOLS_KEY.equals(event.getKey()))
+		{
+			invalidate();
+		}
+	}
+
+	@Subscribe
+	public void onProfileChanged(ProfileChanged event)
+	{
+		invalidate();
+	}
+
+	public synchronized void invalidate()
+	{
+		cached = null;
+	}
+
+	private Snapshot current()
+	{
+		Snapshot snapshot = cached;
+		return snapshot != null ? snapshot : load();
+	}
+
+	// Do not write to the profile when playing or browsing during a partial download.
+	private synchronized Snapshot load()
+	{
+		if (cached == null)
+		{
+			cached = new Snapshot(library, activeKeys());
+		}
+		return cached;
+	}
+
+	private Map<String, List<String>> readStored()
+	{
+		String json = configManager.getConfiguration(OdablockConfig.CONFIG_GROUP, OdablockConfig.SOUND_OVERRIDE_POOLS_KEY);
+		if (json != null && !json.isBlank())
+		{
+			try
 			{
-				String poolDirectory = SoundPools.normalizePoolKey(entry.getKey());
-				if (!knownPools.contains(poolDirectory))
+				Map<String, List<String>> stored = gson.fromJson(json, POOLS_TYPE);
+				if (stored != null)
 				{
-					continue;
+					return stored;
 				}
-				LinkedHashSet<String> parsedValues = sanitizeStorageKeys(
-					poolDirectory,
-					entry.getValue(),
-					false,
-					directoryHasFilesCache
-				);
-				if (parsedValues.isEmpty())
+			}
+			catch (JsonSyntaxException e)
+			{
+				log.warn("Ignoring malformed sound overrides", e);
+			}
+		}
+		return new LinkedHashMap<>();
+	}
+
+	private Map<String, Set<String>> activeKeys()
+	{
+		Map<String, Set<String>> pools = new LinkedHashMap<>();
+		readStored().forEach((key, values) -> {
+			String directory = SoundPools.normalizePoolKey(key);
+			if (SoundPools.isKnown(directory))
+			{
+				Set<String> keys = sanitize(library, directory, values);
+				if (!keys.isEmpty())
 				{
-					continue;
+					pools.computeIfAbsent(directory, ignored -> new LinkedHashSet<>()).addAll(keys);
 				}
-				parsedPools.merge(poolDirectory, parsedValues, (existing, incoming) -> {
-					existing.addAll(incoming);
-					return existing;
-				});
 			}
-			return parsedPools;
-		}
-		catch (JsonSyntaxException exception)
-		{
-			log.warn("Failed to parse sound override pools. Resetting overrides cache.", exception);
-			return new LinkedHashMap<>();
-		}
+		});
+		pools.replaceAll((directory, keys) -> Collections.unmodifiableSet(keys));
+		return Collections.unmodifiableMap(pools);
 	}
 
-	private LinkedHashSet<String> sanitizeStorageKeys(
-		final String poolDirectory,
-		final Collection<String> storageKeys,
-		final boolean refreshCache,
-		final Map<String, Boolean> directoryHasFilesCache)
+	private static Set<String> sanitize(SoundLibrary files, String directory, Collection<String> values)
 	{
-		LinkedHashSet<String> sanitized = new LinkedHashSet<>();
-		if (storageKeys == null)
+		Set<String> keys = new LinkedHashSet<>();
+		if (values == null)
 		{
-			return sanitized;
+			return keys;
 		}
-
-		for (String value : storageKeys)
+		for (String value : values)
 		{
-			if (value == null || value.trim().isEmpty())
+			if (value == null)
 			{
 				continue;
 			}
-
-			String normalizedKey = promoteLegacyKey(value.trim(), poolDirectory);
-			StorageKeyParts keyParts = parseStorageKey(normalizedKey, poolDirectory);
-			if (keyParts == null)
+			int split = value.indexOf('/');
+			// Old exports only stored the filename of a sound from the action's own folder.
+			String source = split < 0 ? directory : value.substring(0, split).trim();
+			String name = value.substring(split + 1).trim();
+			boolean custom = SoundFileManager.CUSTOM_DIRECTORY.equals(source);
+			if ((!custom && !SoundPools.isKnown(source)) || name.contains("/") || name.contains("\\")
+				|| !name.toLowerCase(Locale.ROOT).endsWith(".wav"))
 			{
 				continue;
 			}
-
-			if (canValidateDirectoryContents(keyParts.directory, refreshCache, directoryHasFilesCache)
-				&& SoundFileManager.lookupFile(keyParts.directory, keyParts.fileName) == null)
+			String key = source + "/" + name;
+			// A published recording may still be downloading even when its siblings are present.
+			if (files.find(key) != null || SoundPools.isPublished(source, name)
+				|| (!custom && files.files(source).isEmpty()))
 			{
-				continue;
+				keys.add(key);
 			}
-
-			sanitized.add(keyParts.directory + "/" + keyParts.fileName);
 		}
-		return sanitized;
+		return keys;
 	}
 
-	private boolean canValidateDirectoryContents(
-		final String directory,
-		final boolean refreshCache,
-		final Map<String, Boolean> directoryHasFilesCache)
+	private static final class Snapshot
 	{
-		if (SoundFileManager.CUSTOM_DIRECTORY.equals(directory))
-		{
-			return true;
-		}
+		private final SoundLibrary files;
+		private final Map<String, Set<String>> keys;
+		private final Map<Sound, List<File>> choices = new EnumMap<>(Sound.class);
+		private final Map<Sound, Set<String>> missing = new EnumMap<>(Sound.class);
 
-		return directoryHasFilesCache.computeIfAbsent(
-			directory,
-			key -> !SoundFileManager.listFilesInDirectory(key, refreshCache).isEmpty()
-		);
-	}
-
-	private StorageKeyParts parseStorageKey(final String storageKey, final String poolDirectory)
-	{
-		if (storageKey == null || storageKey.isEmpty())
+		private Snapshot(SoundLibrary files, Map<String, Set<String>> keys)
 		{
-			return null;
-		}
-
-		int separatorIndex = storageKey.indexOf('/');
-		String directory;
-		String fileName;
-		if (separatorIndex < 0)
-		{
-			directory = poolDirectory;
-			fileName = storageKey;
-		}
-		else
-		{
-			directory = storageKey.substring(0, separatorIndex).trim();
-			fileName = storageKey.substring(separatorIndex + 1).trim();
-		}
-
-		if ((!SoundFileManager.CUSTOM_DIRECTORY.equals(directory) && !SoundPools.allDirectories().contains(directory))
-			|| fileName.isEmpty() || fileName.contains("/") || fileName.contains("\\")
-			|| !fileName.toLowerCase(Locale.ROOT).endsWith(".wav"))
-		{
-			return null;
-		}
-
-		return new StorageKeyParts(directory, fileName);
-	}
-
-	private void writeOverridePools(final Map<String, LinkedHashSet<String>> pools)
-	{
-		Map<String, List<String>> serialized = new LinkedHashMap<>();
-		for (Map.Entry<String, LinkedHashSet<String>> entry : pools.entrySet())
-		{
-			if (entry.getValue() == null || entry.getValue().isEmpty())
+			this.files = files;
+			this.keys = keys;
+			for (Sound action : Sound.values())
 			{
-				continue;
+				String directory = action.getDirectory();
+				List<File> resolved = new ArrayList<>();
+				for (String key : keys.getOrDefault(directory, Set.of()))
+				{
+					File file = files.find(key);
+					if (file != null)
+					{
+						resolved.add(file);
+					}
+					else
+					{
+						String source = key.substring(0, key.indexOf('/'));
+						if (files.files(source).isEmpty())
+						{
+							missing.computeIfAbsent(action, ignored -> new LinkedHashSet<>()).add(source);
+						}
+					}
+				}
+				List<File> pool = resolved.isEmpty() ? files.files(directory) : resolved;
+				choices.put(action, pool);
+				if (pool.isEmpty())
+				{
+					missing.computeIfAbsent(action, ignored -> new LinkedHashSet<>()).add(directory);
+				}
 			}
-			serialized.put(entry.getKey(), new ArrayList<>(entry.getValue()));
 		}
-
-		configManager.setConfiguration(
-			OdablockConfig.CONFIG_GROUP,
-			OdablockConfig.SOUND_OVERRIDE_POOLS_KEY,
-			gson.toJson(serialized)
-		);
 	}
 
-	private static final class StorageKeyParts
+	@Value
+	public static class ImportResult
 	{
-		private final String directory;
-		private final String fileName;
-
-		private StorageKeyParts(String directory, String fileName)
-		{
-			this.directory = directory;
-			this.fileName = fileName;
-		}
+		int importedActions;
+		int skippedActions;
+		int skippedEntries;
 	}
 }

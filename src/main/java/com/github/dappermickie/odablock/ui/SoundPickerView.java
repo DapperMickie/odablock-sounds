@@ -5,59 +5,43 @@ import com.github.dappermickie.odablock.overrides.SoundOverrideOption;
 import com.github.dappermickie.odablock.overrides.SoundOverrideService;
 import com.github.dappermickie.odablock.overrides.SoundPools;
 import java.awt.BorderLayout;
-import java.awt.CardLayout;
 import java.awt.Color;
-import java.awt.Dimension;
-import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
+import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.FontManager;
-import net.runelite.client.ui.components.IconTextField;
-import net.runelite.client.ui.components.PluginErrorPanel;
 import net.runelite.client.util.SwingUtil;
 
+@Slf4j
 class SoundPickerView extends JPanel
 {
-	private static final String CARD_RESULTS = "RESULTS";
-	private static final String CARD_INFO = "INFO";
-
 	private final SoundOverrideService soundOverrideService;
 	private final SoundEngine soundEngine;
-	private final ScheduledExecutorService executor;
+	private final Executor executor;
 	private final Runnable onClose;
 
 	private final JLabel titleLabel;
 	private final JLabel summaryLabel;
-	private final IconTextField searchField;
-	private final VerticalScrollPane scrollPane;
-	private final VerticalScrollPane.ScrollableContainer rowsContainer;
-	private final CardLayout cardLayout;
-	private final JPanel cardPanel;
-	private final PluginErrorPanel infoPanel;
+	private final PickerResults results = new PickerResults();
 
 	private String currentPoolDirectory;
-	private List<SoundOverrideOption> availableOptions = new ArrayList<>();
+	private int loadId;
 	private final Set<String> selectedKeys = new LinkedHashSet<>();
-	private boolean hasUserEditedSelection;
 
 	SoundPickerView(
 		SoundOverrideService soundOverrideService,
 		SoundEngine soundEngine,
-		ScheduledExecutorService executor,
+		Executor executor,
 		Runnable onClose)
 	{
 		this.soundOverrideService = soundOverrideService;
@@ -67,54 +51,69 @@ class SoundPickerView extends JPanel
 
 		this.titleLabel = new JLabel();
 		this.summaryLabel = new JLabel();
-		this.searchField = new IconTextField();
-		this.scrollPane = new VerticalScrollPane();
-		this.rowsContainer = scrollPane.getContainer();
-		this.cardLayout = new CardLayout();
-		this.cardPanel = new JPanel(cardLayout);
-		this.infoPanel = new PluginErrorPanel();
-
 		setLayout(new BorderLayout());
 		setBackground(ColorScheme.DARK_GRAY_COLOR);
 
-		configureSearchField();
-		buildCardPanel();
-
 		add(buildHeader(), BorderLayout.NORTH);
-		add(cardPanel, BorderLayout.CENTER);
+		add(results, BorderLayout.CENTER);
 	}
 
-	void loadPool(String poolDirectory)
+	void loadPool(String directory)
 	{
-		this.currentPoolDirectory = poolDirectory;
-		titleLabel.setText(SoundPools.getDisplayName(poolDirectory));
+		currentPoolDirectory = directory;
+		titleLabel.setText(SoundPools.getDisplayName(directory));
+		titleLabel.setToolTipText(titleLabel.getText());
+		summaryLabel.setText("Loading sounds…");
+		results.reset();
+		results.showInfo("Loading sounds", "Checking the available files.");
+		int request = ++loadId;
+		CompletableFuture.supplyAsync(() -> {
+			soundOverrideService.refreshFiles();
+			return soundOverrideService.getAllSoundOptions(directory);
+		}, executor).whenCompleteAsync((options, error) -> {
+			if (request != loadId)
+			{
+				return;
+			}
+			if (error != null)
+			{
+				log.warn("Could not load sound options", error);
+				summaryLabel.setText(" ");
+				results.showInfo("Unable to load sounds", "Go back and try again.");
+				return;
+			}
+			showOptions(directory, options);
+		}, SwingUtilities::invokeLater);
+	}
 
-		Set<String> existingPool = soundOverrideService.getOverrideFileNames(poolDirectory);
+	void cancelLoad()
+	{
+		loadId++;
+	}
+
+	private void showOptions(String directory, List<SoundOverrideOption> options)
+	{
+		Set<String> existing = soundOverrideService.getOverrides().get(directory);
 		selectedKeys.clear();
-		if (existingPool.isEmpty())
+		selectedKeys.addAll(existing == null ? soundOverrideService.getDefaultStorageKeys(directory) : existing);
+		updateSummary();
+		if (options.isEmpty())
 		{
-			selectedKeys.addAll(soundOverrideService.getDefaultStorageKeys(poolDirectory, true));
-			hasUserEditedSelection = false;
-		}
-		else
-		{
-			selectedKeys.addAll(existingPool);
-			hasUserEditedSelection = false;
+			results.showInfo("No sounds found", "Open the plugin once in-game so the assets can download, then come back here.");
+			return;
 		}
 
-		availableOptions = soundOverrideService.getAllSoundOptions(poolDirectory, true);
-		searchField.setText("");
-		rebuildRows(true);
-		SwingUtilities.invokeLater(searchField::requestFocusInWindow);
+		for (SoundOverrideOption option : options)
+		{
+			OptionRow row = new OptionRow(option, selectedKeys.contains(option.getStorageKey()),
+				this::toggleSelection, optionToPlay -> soundEngine.preview(optionToPlay.getFile()));
+			results.addRow(row, option.getDisplayLabel(), option.getFileName());
+		}
+		results.showRows();
 	}
 
 	private JPanel buildHeader()
 	{
-		JPanel header = new JPanel();
-		header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
-		header.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		header.setBorder(new EmptyBorder(10, 10, 6, 10));
-
 		JButton backButton = new JButton();
 		backButton.setIcon(ToolbarIcons.BACK);
 		backButton.setRolloverIcon(ToolbarIcons.BACK_HOVER);
@@ -124,7 +123,7 @@ class SoundPickerView extends JPanel
 		backButton.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
 		backButton.setBackground(ColorScheme.DARK_GRAY_COLOR);
 		backButton.addActionListener(event -> {
-			persistSelections();
+			cancelLoad();
 			if (onClose != null)
 			{
 				onClose.run();
@@ -140,178 +139,22 @@ class SoundPickerView extends JPanel
 		titleRow.add(backButton, BorderLayout.WEST);
 		titleRow.add(titleLabel, BorderLayout.CENTER);
 
-		summaryLabel.setForeground(ColorScheme.LIGHT_GRAY_COLOR);
-		summaryLabel.setBorder(new EmptyBorder(4, 0, 8, 0));
-		summaryLabel.setAlignmentX(LEFT_ALIGNMENT);
-
-		header.add(titleRow);
-		header.add(summaryLabel);
-		header.add(searchField);
-		header.setMaximumSize(new Dimension(Integer.MAX_VALUE, header.getPreferredSize().height));
-		return header;
-	}
-
-	private void configureSearchField()
-	{
-		searchField.setIcon(IconTextField.Icon.SEARCH);
-		searchField.setPreferredSize(new Dimension(100, 28));
-		searchField.setBackground(ColorScheme.DARKER_GRAY_COLOR);
-		searchField.setHoverBackgroundColor(ColorScheme.DARK_GRAY_HOVER_COLOR);
-		searchField.addClearListener(() -> rebuildRows(true));
-		searchField.getDocument().addDocumentListener(new DocumentListener()
-		{
-			@Override
-			public void insertUpdate(DocumentEvent e)
-			{
-				rebuildRows(true);
-			}
-
-			@Override
-			public void removeUpdate(DocumentEvent e)
-			{
-				rebuildRows(true);
-			}
-
-			@Override
-			public void changedUpdate(DocumentEvent e)
-			{
-				rebuildRows(true);
-			}
-		});
-	}
-
-	private void buildCardPanel()
-	{
-		cardPanel.setBackground(ColorScheme.DARK_GRAY_COLOR);
-
-		JPanel infoWrapper = new JPanel(new BorderLayout());
-		infoWrapper.setBackground(ColorScheme.DARK_GRAY_COLOR);
-		infoWrapper.setBorder(new EmptyBorder(20, 8, 20, 8));
-		infoPanel.setContent("No sounds", "No sound files were found for this action.");
-		infoWrapper.add(infoPanel, BorderLayout.NORTH);
-
-		cardPanel.add(scrollPane, CARD_RESULTS);
-		cardPanel.add(infoWrapper, CARD_INFO);
-		cardLayout.show(cardPanel, CARD_RESULTS);
-	}
-
-	private void rebuildRows(boolean resetScroll)
-	{
-		if (currentPoolDirectory == null)
-		{
-			return;
-		}
-
-		SwingUtilities.invokeLater(() -> {
-			int previousScroll = scrollPane.getScrollValue();
-			SwingUtil.fastRemoveAll(rowsContainer);
-
-			if (availableOptions.isEmpty())
-			{
-				infoPanel.setContent(
-					"No sounds found",
-					"Open the plugin once in-game so the assets can download, then come back here."
-				);
-				cardLayout.show(cardPanel, CARD_INFO);
-				updateSummary();
-				return;
-			}
-
-			String query = searchField.getText() == null ? "" : searchField.getText().trim().toLowerCase(Locale.ENGLISH);
-			int matchCount = 0;
-			for (SoundOverrideOption option : availableOptions)
-			{
-				boolean matches = query.isEmpty()
-					|| option.getDisplayLabel().toLowerCase(Locale.ENGLISH).contains(query)
-					|| option.getFileName().toLowerCase(Locale.ENGLISH).contains(query);
-				if (!matches)
-				{
-					continue;
-				}
-
-				boolean selected = selectedKeys.contains(option.getStorageKey());
-				OptionRow row = new OptionRow(option, selected, this::toggleSelection, this::previewOption);
-
-				JPanel margin = new JPanel(new BorderLayout());
-				margin.setBackground(ColorScheme.DARK_GRAY_COLOR);
-				margin.setBorder(new EmptyBorder(2, 8, 2, 8));
-				margin.add(row, BorderLayout.CENTER);
-				margin.setMaximumSize(new Dimension(Integer.MAX_VALUE, margin.getPreferredSize().height));
-				rowsContainer.add(margin);
-				matchCount++;
-			}
-
-			if (matchCount == 0)
-			{
-				infoPanel.setContent("No matches", "Try a different search.");
-				cardLayout.show(cardPanel, CARD_INFO);
-			}
-			else
-			{
-				rowsContainer.add(Box.createVerticalGlue());
-				cardLayout.show(cardPanel, CARD_RESULTS);
-			}
-
-			rowsContainer.revalidate();
-			rowsContainer.repaint();
-
-			if (resetScroll)
-			{
-				scrollPane.scrollToTop();
-			}
-			else
-			{
-				SwingUtilities.invokeLater(() -> scrollPane.setScrollValue(previousScroll));
-			}
-			updateSummary();
-		});
+		return results.header(titleRow, summaryLabel);
 	}
 
 	private void updateSummary()
 	{
-		int totalSelected = selectedKeys.size();
-		if (totalSelected == 0)
-		{
-			summaryLabel.setText("0 selected");
-		}
-		else if (totalSelected == 1)
-		{
-			summaryLabel.setText("1 selected");
-		}
-		else
-		{
-			summaryLabel.setText(totalSelected + " selected");
-		}
+		summaryLabel.setText(selectedKeys.size() + " selected");
 	}
 
 	private void toggleSelection(SoundOverrideOption option)
 	{
 		String key = option.getStorageKey();
-		if (selectedKeys.contains(key))
-		{
-			selectedKeys.remove(key);
-		}
-		else
+		if (!selectedKeys.remove(key))
 		{
 			selectedKeys.add(key);
 		}
-		hasUserEditedSelection = true;
-		persistSelections();
+		soundOverrideService.setOverrideFileNames(currentPoolDirectory, new LinkedHashSet<>(selectedKeys));
 		updateSummary();
-	}
-
-	private void previewOption(SoundOverrideOption option)
-	{
-		soundEngine.playFile(option.getFile(), executor);
-	}
-
-	private void persistSelections()
-	{
-		if (currentPoolDirectory == null || !hasUserEditedSelection)
-		{
-			return;
-		}
-		soundOverrideService.setOverrideFileNames(currentPoolDirectory, new ArrayList<>(selectedKeys));
-		hasUserEditedSelection = false;
 	}
 }

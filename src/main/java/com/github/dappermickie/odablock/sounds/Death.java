@@ -3,44 +3,32 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import lombok.extern.slf4j.Slf4j;
+import javax.inject.Inject;
+import javax.inject.Singleton;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
 import net.runelite.api.events.ActorDeath;
-
-import javax.inject.Inject;
-import javax.inject.Singleton;
-import java.util.concurrent.ScheduledExecutorService;
+import net.runelite.client.eventbus.Subscribe;
 
 import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
 
 @Singleton
-@Slf4j
-public class Death
+public final class Death implements SoundAction
 {
+	@Inject private Client client;
+	@Inject private OdablockConfig config;
+	@Inject private SoundEngine engine;
 
-	@Inject
-	private Client client;
-
-	@Inject
-	private OdablockConfig config;
-
-	@Inject
-	private SoundEngine soundEngine;
-
-	@Inject
-	private ScheduledExecutorService executor;
-
-
-	public void onActorDeath(ActorDeath actorDeath)
+	@Subscribe
+	public void onActorDeath(ActorDeath event)
 	{
-		if (config.announceDeath() && actorDeath.getActor() == client.getLocalPlayer())
+		if (event.getActor() == client.getLocalPlayer() && config.announceDeath())
 		{
 			if (config.showChatMessages())
 			{
 				client.addChatMessage(ChatMessageType.PUBLICCHAT, ODABLOCK, "It must be a glitch?!?!", null);
 			}
-			soundEngine.playClip(Sound.DEATH, executor);
+			engine.play(Sound.DEATH);
 		}
 	}
 }

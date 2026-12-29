@@ -2,21 +2,22 @@ package com.github.dappermickie.odablock.ui;
 
 import com.github.dappermickie.odablock.SoundEngine;
 import com.github.dappermickie.odablock.overrides.SoundOverrideService;
-import java.awt.BorderLayout;
 import java.awt.CardLayout;
-import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ForkJoinPool;
 import javax.inject.Inject;
-import javax.inject.Singleton;
 import javax.swing.SwingUtilities;
 import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.PluginPanel;
 
-@Singleton
 public class SoundOverridesPanel extends PluginPanel
 {
 	static final String CARD_LIST = "LIST";
 	static final String CARD_ACTION_PICKER = "ACTION_PICKER";
 	static final String CARD_SOUND_PICKER = "SOUND_PICKER";
+
+	// RuneLite's single scheduled worker may still be downloading assets.
+	static final Executor FILE_WORKER = ForkJoinPool.commonPool();
 
 	private final SoundOverrideService soundOverrideService;
 
@@ -28,8 +29,7 @@ public class SoundOverridesPanel extends PluginPanel
 	@Inject
 	public SoundOverridesPanel(
 		SoundOverrideService soundOverrideService,
-		SoundEngine soundEngine,
-		ScheduledExecutorService executor)
+		SoundEngine soundEngine)
 	{
 		super(false);
 		this.soundOverrideService = soundOverrideService;
@@ -51,7 +51,7 @@ public class SoundOverridesPanel extends PluginPanel
 		this.soundPickerView = new SoundPickerView(
 			soundOverrideService,
 			soundEngine,
-			executor,
+			FILE_WORKER,
 			this::showList
 		);
 
@@ -65,10 +65,20 @@ public class SoundOverridesPanel extends PluginPanel
 	@Override
 	public void onActivate()
 	{
-		SwingUtilities.invokeLater(() -> {
-			soundOverrideService.sanitizePersistedOverrides(true);
+		if (soundOverrideService.hasIndex())
+		{
 			listView.refresh();
+		}
+		FILE_WORKER.execute(() -> {
+			soundOverrideService.refreshFiles();
+			SwingUtilities.invokeLater(listView::refresh);
 		});
+	}
+
+	void profileChanged()
+	{
+		soundPickerView.cancelLoad();
+		showList();
 	}
 
 	private void showList()

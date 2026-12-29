@@ -1,72 +1,49 @@
 package com.github.dappermickie.odablock.sounds;
 
-import com.github.dappermickie.odablock.*;
-import lombok.extern.slf4j.Slf4j;
-import net.runelite.api.ChatMessageType;
-import net.runelite.api.Client;
-import net.runelite.api.MenuAction;
-import net.runelite.api.events.MenuOptionClicked;
-import net.runelite.api.events.VarbitChanged;
+import com.github.dappermickie.odablock.OdablockConfig;
+import com.github.dappermickie.odablock.Sound;
+import com.github.dappermickie.odablock.SoundEngine;
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import java.util.concurrent.ScheduledExecutorService;
+import net.runelite.api.ChatMessageType;
+import net.runelite.api.Client;
+import net.runelite.api.events.MenuOptionClicked;
+import net.runelite.api.events.VarbitChanged;
+import net.runelite.api.gameval.VarPlayerID;
+import net.runelite.client.eventbus.Subscribe;
 
 import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
 
 @Singleton
-@Slf4j
-public class TurnOnRun extends TimedSoundBase
+public final class TurnOnRun implements SoundAction
 {
+	@Inject private Client client;
+	@Inject private OdablockConfig config;
+	@Inject private SoundEngine soundEngine;
 
-	@Inject
-	private Client client;
+	private final TickCooldown cooldown = new TickCooldown(10);
+	private boolean running;
 
-	@Inject
-	private OdablockConfig config;
-
-	@Inject
-	private SoundEngine soundEngine;
-
-	@Inject
-	private ScheduledExecutorService executor;
-
-	private boolean isRunning = false;
-
-	private final String message = "FAST! I said FAST!";
-	private final String runOption = "Toggle Run";
-
-	TurnOnRun()
+	@Subscribe
+	public void onVarbitChanged(VarbitChanged event)
 	{
-		super(10);
-	}
-
-	public void onVarbitChanged(VarbitChanged varbitChanged)
-	{
-		// Running varbit
-		if (varbitChanged.getVarbitId() == OdablockVarbits.RUNNING.Id && varbitChanged.getVarpId() == OdablockVarbits.RUNNING.VarpId)
+		if (event.getVarbitId() == -1 && event.getVarpId() == VarPlayerID.OPTION_RUN)
 		{
-			isRunning = varbitChanged.getValue() == OdablockVarbitValues.RUNNING_TRUE.Value;
+			running = event.getValue() == 1;
 		}
 	}
 
-	public void onMenuOptionClicked(MenuOptionClicked menuOptionClicked)
+	@Subscribe
+	public void onMenuOptionClicked(MenuOptionClicked event)
 	{
-		String option = menuOptionClicked.getMenuOption();
-		MenuAction action = menuOptionClicked.getMenuAction();
-
-		// Turning on run
-		if (config.turnOnRun() && option.equals(runOption))
+		if (!running && "Toggle Run".equals(event.getMenuOption()) && config.turnOnRun()
+			&& cooldown.tryAcquire(client.getTickCount()))
 		{
-			int currentTick = client.getTickCount();
-			if (!isRunning && canPlaySound(currentTick))
+			if (config.showChatMessages())
 			{
-				if (config.showChatMessages())
-				{
-					client.addChatMessage(ChatMessageType.PUBLICCHAT, ODABLOCK, message, null);
-				}
-				soundEngine.playClip(Sound.TURNING_ON_RUN, executor);
-				setLastPlayedTickTick(currentTick);
+				client.addChatMessage(ChatMessageType.PUBLICCHAT, ODABLOCK, "FAST! I said FAST!", null);
 			}
+			soundEngine.play(Sound.TURNING_ON_RUN);
 		}
 	}
 }

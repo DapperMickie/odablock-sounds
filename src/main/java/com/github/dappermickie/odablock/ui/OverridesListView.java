@@ -9,12 +9,9 @@ import java.awt.FlowLayout;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.datatransfer.StringSelection;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -64,23 +61,20 @@ class OverridesListView extends JPanel
 
 		add(buildHeader(), BorderLayout.NORTH);
 		add(scrollPane, BorderLayout.CENTER);
-
-		refresh();
 	}
 
 	void refresh()
 	{
-		SwingUtilities.invokeLater(() -> rebuildRows(false));
+		rebuildRows();
 	}
 
 	private JPanel buildHeader()
 	{
-		JPanel header = new JPanel();
-		header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
+		JPanel header = new JPanel(new BorderLayout());
 		header.setBackground(ColorScheme.DARK_GRAY_COLOR);
 		header.setBorder(new EmptyBorder(10, 10, 8, 10));
 
-		JLabel titleLabel = new JLabel("Odablock Overrides");
+		JLabel titleLabel = new JLabel("Sound Overrides");
 		titleLabel.setFont(FontManager.getRunescapeBoldFont());
 		titleLabel.setForeground(Color.WHITE);
 
@@ -107,16 +101,15 @@ class OverridesListView extends JPanel
 
 		JPanel titleRow = new JPanel(new BorderLayout());
 		titleRow.setOpaque(false);
-		titleRow.add(titleLabel, BorderLayout.WEST);
+		titleRow.add(titleLabel, BorderLayout.CENTER);
 		titleRow.add(toolbar, BorderLayout.EAST);
 
 		toastLabel.setForeground(new Color(95, 175, 95));
 		toastLabel.setVisible(false);
 		toastLabel.setBorder(new EmptyBorder(6, 2, 0, 0));
 
-		header.add(titleRow);
-		header.add(toastLabel);
-		header.setMaximumSize(new Dimension(Integer.MAX_VALUE, header.getPreferredSize().height));
+		header.add(titleRow, BorderLayout.NORTH);
+		header.add(toastLabel, BorderLayout.SOUTH);
 		return header;
 	}
 
@@ -130,22 +123,13 @@ class OverridesListView extends JPanel
 		button.setBackground(ColorScheme.DARK_GRAY_COLOR);
 	}
 
-	private void rebuildRows(boolean resetScroll)
+	private void rebuildRows()
 	{
 		int previousScroll = scrollPane.getScrollValue();
 
 		SwingUtil.fastRemoveAll(rowsContainer);
 
-		Map<String, Integer> activeOverrides = new LinkedHashMap<>();
-		for (String poolDirectory : SoundPools.allDirectories())
-		{
-			int count = soundOverrideService.getOverrideFileNames(poolDirectory).size();
-			if (count > 0)
-			{
-				activeOverrides.put(poolDirectory, count);
-			}
-		}
-
+		var activeOverrides = soundOverrideService.getOverrides();
 		if (activeOverrides.isEmpty())
 		{
 			JPanel emptyWrapper = new JPanel(new BorderLayout());
@@ -156,11 +140,15 @@ class OverridesListView extends JPanel
 		}
 		else
 		{
-			for (Map.Entry<String, Integer> entry : activeOverrides.entrySet())
+			for (String directory : SoundPools.allDirectories())
 			{
+				if (!activeOverrides.containsKey(directory))
+				{
+					continue;
+				}
 				OverrideRow row = new OverrideRow(
-					entry.getKey(),
-					entry.getValue(),
+					directory,
+					activeOverrides.get(directory).size(),
 					onEditOverrideRequested,
 					this::deleteOverride
 				);
@@ -177,14 +165,7 @@ class OverridesListView extends JPanel
 		rowsContainer.revalidate();
 		rowsContainer.repaint();
 
-		if (resetScroll)
-		{
-			scrollPane.scrollToTop();
-		}
-		else
-		{
-			SwingUtilities.invokeLater(() -> scrollPane.setScrollValue(previousScroll));
-		}
+		SwingUtilities.invokeLater(() -> scrollPane.setScrollValue(previousScroll));
 	}
 
 	private void deleteOverride(String poolDirectory)
@@ -198,7 +179,7 @@ class OverridesListView extends JPanel
 		String json = soundOverrideService.exportOverridesAsJson();
 		StringSelection selection = new StringSelection(json);
 		Toolkit.getDefaultToolkit().getSystemClipboard().setContents(selection, null);
-		showToast("Copied overrides JSON to clipboard");
+		showToast("Copied overrides to clipboard");
 	}
 
 	private void openImportDialog()

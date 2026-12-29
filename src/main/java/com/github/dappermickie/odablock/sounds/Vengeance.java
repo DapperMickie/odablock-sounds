@@ -3,40 +3,26 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import lombok.extern.slf4j.Slf4j;
-import net.runelite.api.Client;
 import net.runelite.api.events.VarbitChanged;
+import net.runelite.api.gameval.VarPlayerID;
+import net.runelite.api.gameval.VarbitID;
+import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
-@Slf4j
-public class Vengeance
+public final class Vengeance implements SoundAction
 {
+	@Inject private OdablockConfig config;
+	@Inject private SoundEngine engine;
 
-	@Inject
-	private Client client;
-
-	@Inject
-	private OdablockConfig config;
-
-	@Inject
-	private SoundEngine soundEngine;
-
-	@Inject
-	private ScheduledExecutorService executor;
-
-
+	@Subscribe
 	public void onVarbitChanged(VarbitChanged event)
 	{
-		final int varbitId = event.getVarbitId();
-		final int varpId = event.getVarpId();
-		final int value = event.getValue();
-
-		if (config.vengeance() && varbitId == 2450 && varpId == 439 && value == 1)
+		if (event.getVarbitId() == VarbitID.VENGEANCE_REBOUND && event.getVarpId() == VarPlayerID.ALTERNATE_SPELLS
+			&& event.getValue() == 1 && config.vengeance())
 		{
-			soundEngine.playClip(Sound.VENGEANCE, executor);
+			engine.play(Sound.VENGEANCE);
 		}
 	}
 }

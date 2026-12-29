@@ -4,12 +4,12 @@ import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
 import java.util.Collection;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.ItemComposition;
 import net.runelite.api.gameval.ItemID;
+import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.events.NpcLootReceived;
 import net.runelite.client.events.PlayerLootReceived;
 import net.runelite.client.game.ItemManager;
@@ -17,7 +17,7 @@ import net.runelite.client.game.ItemStack;
 
 @Singleton
 @Slf4j
-public class ItemDrop
+public class ItemDrop implements SoundAction
 {
 	private static final int COINS = ItemID.COINS;
 
@@ -30,14 +30,13 @@ public class ItemDrop
 	@Inject
 	private ItemManager itemManager;
 
-	@Inject
-	private ScheduledExecutorService executor;
-
+	@Subscribe
 	public void onNpcLootReceived(final NpcLootReceived event)
 	{
 		checkLootAndPlay(event.getItems(), event.getNpc().getName());
 	}
 
+	@Subscribe
 	public void onPlayerLootReceived(final PlayerLootReceived event)
 	{
 		checkLootAndPlay(event.getItems(), event.getPlayer().getName());
@@ -64,7 +63,7 @@ public class ItemDrop
 				final ItemComposition itemComposition = itemManager.getItemComposition(item.getId());
 				log.debug("Playing item drop sound for {} from {} (GE value: {}, threshold: {})",
 					itemComposition.getName(), sourceName, geValue, minGeValue);
-				soundEngine.playClip(Sound.ITEM_DROP, executor);
+				soundEngine.play(Sound.ITEM_DROP);
 				return;
 			}
 		}

@@ -3,10 +3,12 @@ package com.github.dappermickie.odablock.livestreams;
 import com.github.dappermickie.odablock.ChatRightClickManager;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.RightClickAction;
-import com.github.dappermickie.odablock.sounds.LivestreamLiveSound;
+import com.github.dappermickie.odablock.Sound;
+import com.github.dappermickie.odablock.SoundEngine;
+import com.github.dappermickie.odablock.sounds.SoundAction;
+import com.github.dappermickie.odablock.sounds.SoundTriggers;
 import com.google.gson.Gson;
 import com.google.gson.JsonParseException;
-import net.runelite.api.GameState;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -17,6 +19,7 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.ChatMessageType;
 import net.runelite.api.Client;
+import net.runelite.api.GameState;
 import net.runelite.api.events.GameTick;
 import net.runelite.client.callback.ClientThread;
 import net.runelite.client.chat.ChatColorType;
@@ -28,7 +31,7 @@ import okhttp3.Request;
 import okhttp3.Response;
 
 @Singleton
-public class LivestreamManager
+public class LivestreamManager implements SoundAction
 {
 	private static final Duration LIVE_SOUND_MAX_AGE = Duration.ofMinutes(3);
 
@@ -65,7 +68,22 @@ public class LivestreamManager
 	private ScheduledExecutorService executor;
 
 	@Inject
-	private LivestreamLiveSound livestreamLiveSound;
+	private SoundEngine soundEngine;
+
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onStart(state -> startUp());
+		triggers.onStop(this::shutDown);
+		triggers.onLogout(this::resetStateForWorldHopOrLogin);
+		triggers.onTick(this::onGameTick);
+		triggers.onSetting(key -> {
+			if ("livestream".equals(key))
+			{
+				resetStateForWorldHopOrLogin();
+			}
+		});
+	}
 
 	public void onGameTick(GameTick gameTick)
 	{
@@ -152,7 +170,7 @@ public class LivestreamManager
 		}
 		if (shouldPlayLiveSound(previousLivestream, newLivestream, wasSuppressingLiveSound))
 		{
-			livestreamLiveSound.playSound();
+			soundEngine.play(Sound.LIVESTREAM);
 		}
 		else if (becameOffline && !offlineAnnouncementSent)
 		{

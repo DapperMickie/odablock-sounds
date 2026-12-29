@@ -3,7 +3,6 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import net.runelite.api.Client;
@@ -11,9 +10,10 @@ import net.runelite.api.Player;
 import net.runelite.api.Projectile;
 import net.runelite.api.events.ProjectileMoved;
 import net.runelite.api.gameval.SpotanimID;
+import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
-public class NightmareParasite
+public class NightmareParasite implements SoundAction
 {
 	@Inject
 	private Client client;
@@ -24,11 +24,9 @@ public class NightmareParasite
 	@Inject
 	private SoundEngine soundEngine;
 
-	@Inject
-	private ScheduledExecutorService executor;
-
 	private Projectile lastProjectile;
 
+	@Subscribe
 	public void onProjectileMoved(ProjectileMoved event)
 	{
 		Projectile projectile = event.getProjectile();
@@ -43,7 +41,7 @@ public class NightmareParasite
 		{
 			// ProjectileMoved fires repeatedly throughout the flight.
 			lastProjectile = projectile;
-			soundEngine.playClip(Sound.NIGHTMARE_PARASITE, executor);
+			soundEngine.play(Sound.NIGHTMARE_PARASITE);
 		}
 	}
 }

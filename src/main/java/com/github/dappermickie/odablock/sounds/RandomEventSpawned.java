@@ -7,7 +7,6 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
@@ -15,13 +14,18 @@ import net.runelite.api.Client;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.events.GameTick;
+import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.NpcSpawned;
 import net.runelite.api.gameval.NpcID;
+import net.runelite.api.widgets.Widget;
+import net.runelite.client.eventbus.Subscribe;
 
 @Singleton
 @Slf4j
-public class RandomEventSpawned
+public class RandomEventSpawned implements SoundAction
 {
+	// Rune pouch, looting bag and chugging barrel have unrelated "Dismiss" options.
+	private static final Set<Integer> DISMISS_WIDGETS = Set.of(983062, 983048, 983103);
 	private static final int INTERACTION_CHECK_DELAY_TICKS = 3;
 
 	@Inject
@@ -32,9 +36,6 @@ public class RandomEventSpawned
 
 	@Inject
 	private SoundEngine soundEngine;
-
-	@Inject
-	private ScheduledExecutorService executor;
 
 	private static final Set<Integer> RANDOM_EVENT_NPC_IDS = Set.of(
 		NpcID.MACRO_BEEKEEPER_INVITATION,
@@ -73,16 +74,37 @@ public class RandomEventSpawned
 	);
 	private final List<PendingRandomEventCheck> pendingChecks = new ArrayList<>();
 
+	@Override
+	public void bind(SoundTriggers triggers)
+	{
+		triggers.onSpawn(NpcSpawned.class, this::onNpcSpawned);
+		triggers.onTick(this::onGameTick);
+		triggers.onReset(this::reset);
+	}
+
+	@Subscribe
+	public void onMenuOptionClicked(MenuOptionClicked event)
+	{
+		if ("Dismiss".equals(event.getMenuOption()) && config.dismissRandomEvent())
+		{
+			Widget widget = event.getWidget();
+			if (widget == null || !DISMISS_WIDGETS.contains(widget.getId()))
+			{
+				soundEngine.play(Sound.DISMISSING_RANDOM_EVENT);
+			}
+		}
+	}
+
 	public void onNpcSpawned(NpcSpawned npcSpawned)
 	{
-		if (!config.randomEventSpawned() || npcSpawned.getNpc() == null)
+		if (npcSpawned.getNpc() == null)
 		{
 			return;
 		}
 
 		final NPC npc = npcSpawned.getNpc();
 		final int npcId = npc.getId();
-		if (!isRandomEventNpcId(npcId))
+		if (!RANDOM_EVENT_NPC_IDS.contains(npcId) || !config.randomEventSpawned())
 		{
 			return;
 		}
@@ -117,9 +139,9 @@ public class RandomEventSpawned
 		}
 	}
 
-	public boolean isRandomEventNpcId(final int npcId)
+	public void reset()
 	{
-		return RANDOM_EVENT_NPC_IDS.contains(npcId);
+		pendingChecks.clear();
 	}
 
 	private void verifyInteractionAndPlaySound(final NPC npc, final int npcId)
@@ -134,7 +156,7 @@ public class RandomEventSpawned
 
 		log.debug("Random event NPC spawned for local player: {} (name='{}', interactingLocal={})",
 			npcId, npc.getName(), npc.getInteracting() == localPlayer);
-		soundEngine.playClip(Sound.GETTING_RAGGED, executor);
+		soundEngine.play(Sound.GETTING_RAGGED);
 	}
 
 	private static class PendingRandomEventCheck

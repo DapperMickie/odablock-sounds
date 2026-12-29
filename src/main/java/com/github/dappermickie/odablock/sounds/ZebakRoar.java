@@ -3,49 +3,34 @@ package com.github.dappermickie.odablock.sounds;
 import com.github.dappermickie.odablock.OdablockConfig;
 import com.github.dappermickie.odablock.Sound;
 import com.github.dappermickie.odablock.SoundEngine;
-import java.util.concurrent.ScheduledExecutorService;
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import lombok.extern.slf4j.Slf4j;
 import net.runelite.api.Client;
-import net.runelite.api.events.SoundEffectPlayed;
+import net.runelite.api.gameval.SoundEffectID;
 
 @Singleton
-@Slf4j
-public class ZebakRoar extends TimedSoundBase
+public final class ZebakRoar implements SoundAction
 {
-	ZebakRoar()
+	@Inject private Client client;
+	@Inject private OdablockConfig config;
+	@Inject private SoundEngine engine;
+
+	private final TickCooldown roar = new TickCooldown(10);
+
+	@Override
+	public void bind(SoundTriggers triggers)
 	{
-		super(10);
-	}
-
-	@Inject
-	private Client client;
-
-	@Inject
-	private OdablockConfig config;
-
-	@Inject
-	private SoundEngine soundEngine;
-
-	@Inject
-	private ScheduledExecutorService executor;
-
-	public void onSoundEffectPlayed(SoundEffectPlayed event)
-	{
-		int soundId = event.getSoundId();
-		int currentTick = client.getTickCount();
-		if (config.zebakRoar())
-		{
-			if (soundId == 5829)
+		triggers.onLogout(roar::reset);
+		triggers.onStop(roar::reset);
+		triggers.onEffect(SoundEffectID.TOA_ZEBAK_ROAR_SINGLE_TREMOR_01, event -> {
+			if (config.zebakRoar())
 			{
 				event.consume();
-				if (canPlaySound(currentTick))
+				if (roar.tryAcquire(client.getTickCount()))
 				{
-					setLastPlayedTickTick(currentTick);
-					soundEngine.playClip(Sound.ZEBAK_ROAR, executor);
+					engine.play(Sound.ZEBAK_ROAR);
 				}
 			}
-		}
+		});
 	}
 }

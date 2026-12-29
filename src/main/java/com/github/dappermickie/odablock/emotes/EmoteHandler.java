@@ -1,7 +1,6 @@
 package com.github.dappermickie.odablock.emotes;
 
 import com.github.dappermickie.odablock.OdablockConfig;
-import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -21,8 +20,11 @@ import net.runelite.api.events.ChatMessage;
 import net.runelite.api.events.CommandExecuted;
 import net.runelite.api.events.OverheadTextChanged;
 import net.runelite.client.callback.ClientThread;
+import net.runelite.client.eventbus.Subscribe;
 import net.runelite.client.game.ChatIconManager;
 import net.runelite.client.util.Text;
+
+import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
 
 @Slf4j
 @Singleton
@@ -89,6 +91,7 @@ public class EmoteHandler
 		Emote.install(emotes);
 	}
 
+	@Subscribe(priority = 2)
 	public void onChatMessage(ChatMessage chatMessage)
 	{
 		if (!config.emotes())
@@ -129,6 +132,7 @@ public class EmoteHandler
 		messageNode.setValue(updatedMessage);
 	}
 
+	@Subscribe
 	public void onOverheadTextChanged(final OverheadTextChanged event)
 	{
 		if (!config.emotes())
@@ -152,6 +156,7 @@ public class EmoteHandler
 		event.getActor().setOverheadText(updatedMessage);
 	}
 
+	@Subscribe
 	public void onCommandExecuted(CommandExecuted event)
 	{
 		if (event.getCommand().startsWith("odaemote") || event.getCommand().startsWith("odablockemote"))
