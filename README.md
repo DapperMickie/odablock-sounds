@@ -58,6 +58,13 @@ Once your files are in the `custom` folder, open the **Sound Overrides** panel i
 
 **Received Pet** plays **New Pet** for most pets and **The Crane** for a Heron. When a pet also unlocks a collection slot, the pet cue wins. A pet message can wait one extra game tick for its matching item name. With pet sounds off, **New Collection Log Entry** still works for the unlock.
 
+### Gauntlet chests
+
+Turn on **PvP / PvM > Gauntlet Chests** for both the regular and Corrupted Gauntlet.
+A new collection log slot or any enhanced crystal weapon seed plays “We won”.
+All other chests play “Fahhhhh”, including repeats of Youngllef, crystal armour seeds and regular crystal weapon seeds.
+You hear just one cue per chest. To change the recordings, use **Collection Log** and **Empty Barrows / Moons Chest** in Sound Overrides.
+
 ### Client disconnect sound
 
 **General > Client Disconnect** plays once when the game loses its server connection,

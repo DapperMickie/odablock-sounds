@@ -32,10 +32,11 @@ import static com.github.dappermickie.odablock.OdablockPlugin.ODABLOCK;
 public final class PetAndCollectionLog implements SoundAction
 {
 	private static final String COLLECTION_LOG_PREFIX = "new item added to your collection log:";
+	private static final String DUPLICATE_PET = "you have a funny feeling like you would have been followed...";
 	private static final Set<String> PET_MESSAGES = Set.of(
 		"you have a funny feeling like you're being followed.",
 		"you feel something weird sneaking into your backpack.",
-		"you have a funny feeling like you would have been followed..."
+		DUPLICATE_PET
 	);
 
 	@Inject private Client client;
@@ -44,6 +45,7 @@ public final class PetAndCollectionLog implements SoundAction
 	@Inject private ItemManager items;
 	@Inject private ChatMessageManager chatMessageManager;
 	@Inject private ClientThread clientThread;
+	@Inject private GauntletChest gauntlet;
 
 	private int lastWarning = -1;
 	private boolean loggedIn;
@@ -62,17 +64,20 @@ public final class PetAndCollectionLog implements SoundAction
 	public void bind(SoundTriggers triggers)
 	{
 		triggers.onGameMessage(this::onGameMessage);
-		triggers.onTick(this::onGameTick);
 		triggers.onSetting(this::onConfigChanged);
 		triggers.onStop(this::reset);
 	}
 
 	boolean onGameMessage(ChatMessage event, String text)
 	{
-		if (PET_MESSAGES.contains(text) && config.receivedPet())
+		if (PET_MESSAGES.contains(text))
 		{
-			petMessage = true;
-			return true;
+			if (!DUPLICATE_PET.equals(text))
+			{
+				gauntlet.recordPet();
+			}
+			petMessage = config.receivedPet();
+			return petMessage;
 		}
 		if (!text.startsWith(COLLECTION_LOG_PREFIX))
 		{
@@ -80,6 +85,15 @@ public final class PetAndCollectionLog implements SoundAction
 		}
 
 		String item = text.substring(COLLECTION_LOG_PREFIX.length()).trim();
+		if (!gauntlet.deferSlot(item))
+		{
+			recordSlot(item);
+		}
+		return true;
+	}
+
+	private void recordSlot(String item)
+	{
 		if (config.receivedPet() && ("heron".equals(item) || isPet(item)))
 		{
 			loggedPet = "heron".equals(item) ? Sound.THE_CRANE : Sound.NEW_PET;
@@ -88,7 +102,6 @@ public final class PetAndCollectionLog implements SoundAction
 		{
 			ordinarySlot = true;
 		}
-		return true;
 	}
 
 	// RuneLite's pet enum uses item IDs. Resolve it only on the first relevant unlock.
@@ -110,9 +123,17 @@ public final class PetAndCollectionLog implements SoundAction
 		return petNames.contains(item);
 	}
 
-	// A named pet is conclusive. Only an unnamed pet message waits one extra tick for its item.
+	// RuneLite's LootManager posts ServerNpcLoot during its own GameTick handler.
+	@Subscribe(priority = -1)
 	public void onGameTick(GameTick event)
 	{
+		if (client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null)
+		{
+			return;
+		}
+		checkGauntletChest();
+
+		// A named pet is conclusive. An unnamed message waits one extra tick for its item.
 		boolean newMessage = petMessage && previous != Unpaired.PET_LOG;
 		boolean waiting = previous == Unpaired.PET_MESSAGE;
 		previous = Unpaired.NONE;
@@ -136,15 +157,47 @@ public final class PetAndCollectionLog implements SoundAction
 		// If item metadata is unavailable, the accompanying pet message still takes priority.
 		if (ordinarySlot && (petNames != null || (!newMessage && !waiting)) && config.announceCollectionLog())
 		{
-			if (config.showChatMessages())
-			{
-				client.addChatMessage(ChatMessageType.PUBLICCHAT, ODABLOCK, "Collection log slot: completed.", null);
-			}
+			announceSlot();
 			soundEngine.play(Sound.COLLECTION_LOG_SLOT);
 		}
 		petMessage = false;
 		loggedPet = null;
 		ordinarySlot = false;
+	}
+
+	private void checkGauntletChest()
+	{
+		boolean chest = gauntlet.hasLoot();
+		if (chest)
+		{
+			petMessage = false;
+			previous = Unpaired.NONE;
+		}
+		if (!gauntlet.finishTick(ordinarySlot || loggedPet != null))
+		{
+			return;
+		}
+		if (chest)
+		{
+			if (gauntlet.slot() != null && config.announceCollectionLog())
+			{
+				announceSlot();
+			}
+			soundEngine.play(gauntlet.sound());
+		}
+		else if (gauntlet.slot() != null)
+		{
+			recordSlot(gauntlet.slot());
+		}
+		gauntlet.reset();
+	}
+
+	private void announceSlot()
+	{
+		if (config.showChatMessages())
+		{
+			client.addChatMessage(ChatMessageType.PUBLICCHAT, ODABLOCK, "Collection log slot: completed.", null);
+		}
 	}
 
 	private void onConfigChanged(String key)
@@ -169,6 +222,7 @@ public final class PetAndCollectionLog implements SoundAction
 
 	private void clearReward()
 	{
+		gauntlet.reset();
 		petMessage = false;
 		loggedPet = null;
 		ordinarySlot = false;
