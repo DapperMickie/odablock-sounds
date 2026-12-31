@@ -588,7 +588,7 @@ public interface OdablockConfig extends Config
 	@ConfigItem(
 		keyName = "bankPin",
 		name = "Bank PIN",
-		description = "Should Odablock make the 'ai ai ai ai' sound when you type in your bank PIN?",
+		description = "Replace the bank PIN keypad beeps with Odablock's sound.",
 		section = INTERACTIONS_SECTION,
 		position = 60
 	)
@@ -597,6 +597,17 @@ public interface OdablockConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(
+		keyName = "bankPinSequence",
+		name = "Bank PIN Sequence",
+		description = "With Bank PIN enabled, play four sounds on the first press.<br />Sounds start 300 ms apart. Longer clips may overlap.",
+		section = INTERACTIONS_SECTION,
+		position = 61
+	)
+	default boolean bankPinSequence()
+	{
+		return false;
+	}
 
 	@ConfigItem(
 		keyName = "itemDrop",
