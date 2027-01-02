@@ -1,7 +1,10 @@
 package com.github.dappermickie.odablock;
 
 import net.runelite.api.ChatMessageType;
+import net.runelite.api.EnumComposition;
+import net.runelite.api.EnumID;
 import net.runelite.api.GameState;
+import net.runelite.api.ItemComposition;
 import net.runelite.api.NPCComposition;
 import net.runelite.api.ScriptEvent;
 import net.runelite.api.ScriptID;
@@ -29,6 +32,90 @@ public class GauntletChestTest extends PluginTestFixture
 	public void enable()
 	{
 		when(config.gauntletChestSound()).thenReturn(true);
+	}
+
+	@Test
+	public void seedRuleOnlyCountsCorruptedArmourAndEnhancedDrops()
+	{
+		assertFalse(new OdablockConfig() {}.corruptedGauntletSeeds());
+		when(config.gauntletChestSound()).thenReturn(false);
+		when(config.corruptedGauntletSeeds()).thenReturn(true);
+		loot(NORMAL, ItemID.PRIF_WEAPON_SEED_ENHANCED);
+		expect();
+		loot(NpcID.COW, ItemID.PRIF_ARMOUR_SEED);
+		expect();
+		loot(CORRUPTED, ItemID.PRIF_ARMOUR_SEED);
+		expect(Sound.GETTING_PURPLE);
+		loot(NpcID.CRYSTAL_HUNLLEF_DEATH_HM, ItemID.CRYSTAL_SEED_OLD, ItemID.PRIF_WEAPON_SEED_ENHANCED);
+		expect(Sound.GETTING_PURPLE);
+		loot(CORRUPTED, ItemID.PRIF_CRYSTAL_SHARD);
+		expect(Sound.WHITE_LIGHT_AFTER_RAID);
+	}
+
+	@Test
+	public void seedRuleTakesPriorityOnlyOnCorruptedChests()
+	{
+		when(config.corruptedGauntletSeeds()).thenReturn(true);
+		when(config.announceCollectionLog()).thenReturn(true);
+		when(config.receivedPet()).thenReturn(true);
+		chat(GAMEMESSAGE, "", LOG + "Crystal weapon seed");
+		bus.post(new GameTick());
+		loot(CORRUPTED, ItemID.CRYSTAL_SEED_OLD);
+		varp(VarPlayerID.COLLECTION_COUNT, 42);
+		bus.post(new GameTick());
+		verifyNoInteractions(engine);
+		chat(GAMEMESSAGE, "", "You have a funny feeling like you're being followed.");
+		chat(GAMEMESSAGE, "", LOG + "Youngllef");
+		expect(Sound.WHITE_LIGHT_AFTER_RAID);
+		loot(NORMAL, ItemID.PRIF_ARMOUR_SEED);
+		expect(Sound.EMPTY_CHEST);
+		loot(CORRUPTED, ItemID.PRIF_ARMOUR_SEED, ItemID.PRIF_WEAPON_SEED_ENHANCED);
+		expect(Sound.GETTING_PURPLE);
+	}
+
+	@Test
+	public void seedRuleLeavesNormalYoungllefMessagesPaired()
+	{
+		when(config.gauntletChestSound()).thenReturn(false);
+		when(config.corruptedGauntletSeeds()).thenReturn(true);
+		when(config.receivedPet()).thenReturn(true);
+		EnumComposition pets = mock(EnumComposition.class);
+		when(client.getEnum(EnumID.PETS)).thenReturn(pets);
+		when(pets.getIntVals()).thenReturn(new int[]{ItemID.GAUNTLETPET});
+		ItemComposition item = mock(ItemComposition.class);
+		when(items.getItemComposition(ItemID.GAUNTLETPET)).thenReturn(item);
+		when(item.getName()).thenReturn("Youngllef");
+
+		loot(NORMAL, ItemID.PRIF_CRYSTAL_SHARD);
+		chat(GAMEMESSAGE, "", "You have a funny feeling like you're being followed.");
+		bus.post(new GameTick());
+		chat(GAMEMESSAGE, "", LOG + "Youngllef");
+		expect(Sound.NEW_PET);
+
+		chat(GAMEMESSAGE, "", "You have a funny feeling like you're being followed.");
+		bus.post(new GameTick());
+		loot(NORMAL, ItemID.PRIF_CRYSTAL_SHARD);
+		chat(GAMEMESSAGE, "", LOG + "Youngllef");
+		expect(Sound.NEW_PET);
+	}
+
+	@Test
+	public void seedRuleAloneCoalescesLateSlotsAndCancelsPendingLootWhenDisabled()
+	{
+		when(config.gauntletChestSound()).thenReturn(false);
+		when(config.corruptedGauntletSeeds()).thenReturn(true);
+		when(config.announceCollectionLog()).thenReturn(true);
+		loot(CORRUPTED, ItemID.CRYSTAL_SEED_OLD);
+		bus.post(new GameTick());
+		chat(GAMEMESSAGE, "", LOG + "Crystal weapon seed");
+		expect(Sound.WHITE_LIGHT_AFTER_RAID);
+		loot(NORMAL, ItemID.PRIF_ARMOUR_SEED);
+		chat(GAMEMESSAGE, "", LOG + "Crystal armour seed");
+		expect(Sound.COLLECTION_LOG_SLOT);
+		loot(CORRUPTED, ItemID.PRIF_ARMOUR_SEED);
+		bus.post(new GameTick());
+		when(config.corruptedGauntletSeeds()).thenReturn(false);
+		expect();
 	}
 
 	@Test

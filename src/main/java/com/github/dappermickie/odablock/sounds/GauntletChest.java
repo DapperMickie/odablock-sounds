@@ -35,6 +35,7 @@ public final class GauntletChest implements SoundAction
 	@Inject private LootManager lootManager;
 
 	private final Set<Integer> loot = new HashSet<>();
+	private boolean corrupted;
 	private boolean countChanged;
 	private boolean firstCorrupted;
 	private boolean pet;
@@ -45,21 +46,23 @@ public final class GauntletChest implements SoundAction
 	public void onServerNpcLoot(ServerNpcLoot event)
 	{
 		int id = event.getComposition().getId();
-		if (!isHunllef(id) || !config.gauntletChestSound())
+		boolean hard = id >= NpcID.CRYSTAL_HUNLLEF_MELEE_HM && id <= NpcID.CRYSTAL_HUNLLEF_DEATH_HM;
+		boolean normal = id >= NpcID.CRYSTAL_HUNLLEF_MELEE && id <= NpcID.CRYSTAL_HUNLLEF_DEATH;
+		if ((!hard && !normal) || !enabled())
 		{
 			return;
 		}
 
+		corrupted = hard;
 		// Wait one tick after the loot even if a notification arrived a tick early.
 		waiting = false;
 		// LootManager clears its item list immediately after posting this event.
 		event.getItems().forEach(item -> loot.add(item.getId()));
 	}
 
-	private static boolean isHunllef(int id)
+	private boolean enabled()
 	{
-		return (id >= NpcID.CRYSTAL_HUNLLEF_MELEE && id <= NpcID.CRYSTAL_HUNLLEF_DEATH)
-			|| (id >= NpcID.CRYSTAL_HUNLLEF_MELEE_HM && id <= NpcID.CRYSTAL_HUNLLEF_DEATH_HM);
+		return config.gauntletChestSound() || config.corruptedGauntletSeeds();
 	}
 
 	@Subscribe
@@ -83,7 +86,7 @@ public final class GauntletChest implements SoundAction
 
 	boolean deferSlot(String item)
 	{
-		if (!SLOTS.containsKey(item) || !config.gauntletChestSound())
+		if (!SLOTS.containsKey(item) || !enabled())
 		{
 			return false;
 		}
@@ -93,7 +96,7 @@ public final class GauntletChest implements SoundAction
 
 	boolean hasLoot()
 	{
-		return !loot.isEmpty() && config.gauntletChestSound();
+		return !loot.isEmpty() && (config.gauntletChestSound() || (corrupted && config.corruptedGauntletSeeds()));
 	}
 
 	String slot()
@@ -103,6 +106,11 @@ public final class GauntletChest implements SoundAction
 
 	boolean finishTick(boolean unrelatedUnlock)
 	{
+		// Once normal loot is known, let ordinary pet and log messages pair on their original tick.
+		if (!corrupted && !loot.isEmpty() && !config.gauntletChestSound() && slot != null)
+		{
+			return true;
+		}
 		// A named unlock elsewhere accounts for the change in the global counter.
 		if (unrelatedUnlock)
 		{
@@ -110,7 +118,7 @@ public final class GauntletChest implements SoundAction
 		}
 		// The first Corrupted cape can unlock at completion, well before the chest is claimed.
 		if (loot.isEmpty() && (CAPE.equals(slot) || (firstCorrupted && countChanged))
-			&& config.gauntletChestSound() && client.getVarbitValue(VarbitID.GAUNTLET_REWARD_AVAILABLE) > 0)
+			&& enabled() && client.getVarbitValue(VarbitID.GAUNTLET_REWARD_AVAILABLE) > 0)
 		{
 			return false;
 		}
@@ -124,6 +132,11 @@ public final class GauntletChest implements SoundAction
 
 	Sound sound()
 	{
+		if (corrupted && config.corruptedGauntletSeeds())
+		{
+			return loot.contains(ItemID.PRIF_ARMOUR_SEED) || loot.contains(ItemID.PRIF_WEAPON_SEED_ENHANCED)
+				? Sound.GETTING_PURPLE : Sound.WHITE_LIGHT_AFTER_RAID;
+		}
 		boolean eligible = firstCorrupted || pet || loot.stream().anyMatch(SLOTS::containsValue);
 		boolean newSlot = slot != null || (countChanged && eligible);
 		return newSlot || loot.contains(ItemID.PRIF_WEAPON_SEED_ENHANCED) ? Sound.COLLECTION_LOG_SLOT : Sound.EMPTY_CHEST;
@@ -132,6 +145,7 @@ public final class GauntletChest implements SoundAction
 	void reset()
 	{
 		loot.clear();
+		corrupted = false;
 		countChanged = false;
 		firstCorrupted = false;
 		pet = false;
