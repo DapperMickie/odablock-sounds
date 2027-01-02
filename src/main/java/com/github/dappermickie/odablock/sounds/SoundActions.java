@@ -21,7 +21,7 @@ public final class SoundActions
 		Death.class, Vengeance.class, DhAxe.class, NightmareParasite.class,
 		AchievementDiaries.class, LevelUp.class, ItemDrop.class, RandomEventSpawned.class,
 		TobChestLight.class, CoxSounds.class, TfaChestLight.class, ToaChestLight.class,
-		PkChest.class, EmptyChestSound.class, CustomBarrowsFaces.class, SnowBalled.class,
+		PkChest.class, EmptyChestSound.class, GauntletChest.class, CustomBarrowsFaces.class, SnowBalled.class,
 		TurnOnRun.class, ReportPlayer.class, Hairdresser.class, WelcomeScreenSound.class,
 		ClientDisconnectSound.class, LivestreamManager.class, NotificationManager.class, OdablockWarriors.class
 	);

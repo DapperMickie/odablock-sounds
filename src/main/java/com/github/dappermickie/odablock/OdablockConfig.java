@@ -323,6 +323,18 @@ public interface OdablockConfig extends Config
 		return true;
 	}
 
+	@ConfigItem(
+		keyName = "gauntletChestSound",
+		name = "Gauntlet Chests",
+		description = "Play 'We won' for a new collection log slot or an enhanced crystal weapon seed in either Gauntlet. Otherwise play 'Fahhhhh'.",
+		section = PVP_SECTION,
+		position = 39
+	)
+	default boolean gauntletChestSound()
+	{
+		return false;
+	}
+
 	// =========================================================================
 	// Achievements & Milestones
 	// =========================================================================
