@@ -65,6 +65,11 @@ A new collection log slot or any enhanced crystal weapon seed plays “We won”
 All other chests play “Fahhhhh”, including repeats of Youngllef, crystal armour seeds and regular crystal weapon seeds.
 You hear just one cue per chest. To change the recordings, use **Collection Log** and **Empty Barrows / Moons Chest** in Sound Overrides.
 
+Turn on **PvP / PvM > Corrupted Gauntlet Seeds** on its own or alongside **Gauntlet Chests**.
+It takes priority only in the Corrupted Gauntlet. Crystal armour seeds and enhanced crystal weapon seeds
+play **Purple Chest**, even on repeats. Everything else plays **White Chest Light** (“So depressing”),
+including regular crystal weapon seeds and new collection log slots. Both sounds share the raid sound overrides.
+
 ### Client disconnect sound
 
 **General > Client Disconnect** plays once when the game loses its server connection,

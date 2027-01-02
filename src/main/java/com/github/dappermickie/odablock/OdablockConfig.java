@@ -335,6 +335,18 @@ public interface OdablockConfig extends Config
 		return false;
 	}
 
+	@ConfigItem(
+		keyName = "corruptedGauntletSeeds",
+		name = "Corrupted Gauntlet Seeds",
+		description = "Override Gauntlet Chests in the Corrupted Gauntlet. Play purple for crystal armour or enhanced crystal weapon seeds and 'So depressing' otherwise.",
+		section = PVP_SECTION,
+		position = 40
+	)
+	default boolean corruptedGauntletSeeds()
+	{
+		return false;
+	}
+
 	// =========================================================================
 	// Achievements & Milestones
 	// =========================================================================
