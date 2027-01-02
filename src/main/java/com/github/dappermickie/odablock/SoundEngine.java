@@ -4,6 +4,7 @@ import com.github.dappermickie.odablock.overrides.SoundOverrideService;
 import java.io.File;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -53,9 +54,9 @@ public class SoundEngine
 		executor.execute(playback(() -> select(action)));
 	}
 
-	public void play(Sound action, Duration delay)
+	public Future<?> play(Sound action, Duration delay)
 	{
-		executor.schedule(playback(() -> select(action)), delay.toMillis(), TimeUnit.MILLISECONDS);
+		return executor.schedule(playback(() -> select(action)), delay.toMillis(), TimeUnit.MILLISECONDS);
 	}
 
 	public void preview(File file)
